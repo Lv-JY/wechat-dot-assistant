@@ -276,7 +276,11 @@ export class Weixin {
               : null,
       };
       if (r.ret === 0 && !r.errcode) return 'accepted';
-      return r.ret != null || r.errcode ? 'rejected' : 'uncertain';
+      if (r.ret != null || r.errcode || r.errmsg) return 'rejected';
+      // Some successful iLink responses omit ret. Do not invent a delivery receipt.
+      return typeof r === 'object' && !Array.isArray(r) && Object.keys(r).length
+        ? 'submitted'
+        : 'uncertain';
     } catch (e) {
       return /^http_4(?:00|01|03|29)$/.test(e.message) ? 'rejected' : 'uncertain';
     }

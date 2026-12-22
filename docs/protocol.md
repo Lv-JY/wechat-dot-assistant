@@ -30,4 +30,4 @@ MCP 服务只绑定 `127.0.0.1` 随机端口。专用 `tunnel-client` 进程通�
 
 iLink 绑定按 [腾讯协议](https://github.com/Tencent/openclaw-weixin/blob/main/docs/protocol_zh_CN.md) 实现。扫码后固定接收者。只处理扫码者的单聊。入站记录、本机命令及收取进度同一事务提交。未建立近期本人会话时，普通提醒先进入队列。
 
-待发送项目从 queued 原子切换到 sending，随后是 accepted、rejected 或 uncertain。进程中断时不确定的发送不会自动重试，以免重复发送。标记 done 取消关联的未来提醒。面板和状态接口没有原始正文，未处理的本机数据按 [安全与隐私](../SECURITY.md) 清理。
+待发送项目从 queued 原子切换到 sending，随后是 accepted、submitted、rejected 或 uncertain。accepted 对应显式成功状态，submitted 表示无报错的非空对象缺少成功状态码。仅在已开启预览采集时，本机比对两分钟内发送的消息和 ClawBot 新预览。剔除格式符号后全文唯一匹配才计入 macVisible。该计数独立于服务端状态，也无法证明手机显示或用户已读。进程中断时不确定的发送不会自动重试，以免重复发送。标记 done 取消关联的未来提醒。面板和状态接口没有原始正文，未处理的本机数据按 [安全与隐私](../SECURITY.md) 清理。

@@ -75,7 +75,7 @@ export class Observer {
     };
     this.markers = new Set();
   }
-  observe(frame) {
+  observe(frame, onBotEcho) {
     const m = this.metrics;
     m.frames++;
     const now = frame.sampledAt;
@@ -144,6 +144,13 @@ export class Observer {
       m.coalesced += missed;
       const reason = category(row, this.options);
       m[reason]++;
+      if (
+        reason === 'robot' &&
+        onBotEcho &&
+        /^(?:微信\s*)?(?:claw[\s_-]*bot|机器人)$/iu.test(row.name.normalize('NFKC').trim())
+      ) {
+        onBotEcho(row.body, now);
+      }
       if (reason !== 'eligible') continue;
       const marker = row.body.match(/\bWXD-TEST-[A-Z0-9]{1,8}\b/iu)?.[0];
       if (marker) {

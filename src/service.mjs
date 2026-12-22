@@ -105,7 +105,18 @@ export class Service {
     atomicWrite(this.output, JSON.stringify(this.status(), null, 2) + '\n');
   }
   frame(frame) {
-    const events = this.obs.observe(frame);
+    const events = this.obs.observe(
+      frame,
+      this.config.enabled
+        ? (body, t) => {
+            try {
+              this.db.observeEcho(body, t);
+            } catch {
+              this.count.storageErrors++;
+            }
+          }
+        : undefined,
+    );
     this.lastSample = Date.now();
     if (!this.config.enabled) return;
     for (const event of events) {

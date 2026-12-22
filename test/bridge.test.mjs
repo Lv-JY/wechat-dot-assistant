@@ -293,3 +293,49 @@ test('only private owner commands create, list and close local reminders without
   assert.match(messages[2], /已完成/);
   assert.equal(db.pending().length, 0);
 });
+
+test('nonempty iLink JSON without an explicit status is a submission, never a fake receipt', async (t) => {
+  const { home, db } = isolated(t);
+  paired(home);
+  const bot = new Weixin(home, db, async () => ({ message_id: 'fake-id' }));
+  bot.receive(incoming('ping-with-no-status', '/ping'));
+  await bot.flush();
+  assert.equal(db.report().out.submitted, 1);
+  assert.equal(db.report().macVisible, 0);
+  assert.equal(db.report().unverified, 1);
+  assert.equal(db.claim(), undefined);
+});
+test('exact bot echoes are observed locally and never produce another Dot event', (t) => {
+  const { db } = isolated(t);
+  db.queue('probe', '到时提醒 · 收好书包', now, now);
+  db.claim(now);
+  db.settle('probe', 'submitted');
+  const obs = new Observer();
+  const echo = (body, t) => db.observeEcho(body, t);
+  obs.observe(frame([row('ClawBot', '早上好')]), echo);
+  assert.equal(db.observeEcho('微信待办 到时提醒…', now), false);
+  assert.equal(db.observeEcho('微信待办 到时提醒 · 收好书包', now + 130000), false);
+  assert.deepEqual(
+    obs.observe(frame([row('私聊', '[微信待办] 到时提醒 · 收好书包')], now + 1000), echo),
+    [],
+  );
+  assert.equal(db.report().macVisible, 0);
+  assert.deepEqual(
+    obs.observe(frame([row('ClawBot', '微信待办 到时提醒 · 收好书包')], now + 2000), echo),
+    [],
+  );
+  assert.equal(db.report().macVisible, 1);
+  assert.equal(db.report().unverified, 0);
+  assert.equal(db.report().out.submitted, 1);
+  assert.equal(db.report().events, 0);
+});
+test('a repeated identical notification cannot confirm the wrong send', (t) => {
+  const { db } = isolated(t);
+  for (const i of ['1', '2']) {
+    db.queue(i, '重复内容', now, now);
+    db.claim(now);
+    db.settle(i, 'submitted');
+  }
+  assert.equal(db.observeEcho('[微信待办] 重复内容', now + 1000), false);
+  assert.equal(db.report().macVisible, 0);
+});

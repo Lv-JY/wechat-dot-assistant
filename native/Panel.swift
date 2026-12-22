@@ -215,7 +215,7 @@ private struct ControlPanel: View {
     let d = control.data
     let r = d.reader
     let changes = d.count(r, "fresh") + d.count(r, "changed")
-    let unconfirmed = d.count(d.out, "uncertain") + d.count(d.out, "rejected")
+    let unconfirmed = d.count(d.values, "unverified")
     ScrollView {
       VStack(alignment: .leading, spacing: 17) {
         HStack(spacing: 12) {
@@ -275,8 +275,11 @@ private struct ControlPanel: View {
             Text("近 24 小时").fontWeight(.medium)
             Text("待分析 \(d.count(d.values,"pending"))")
             Text("已处理 \(d.count(d.values,"analyzed"))")
-            Text("已受理 \(d.count(d.out,"accepted"))")
-            if unconfirmed > 0 { Text("发送异常 \(unconfirmed)").foregroundStyle(amber) }
+            Text("Mac 可见 \(d.count(d.values,"macVisible"))")
+            if d.count(d.out, "rejected") > 0 {
+              Text("已拒绝 \(d.count(d.out,"rejected"))").foregroundStyle(amber)
+            }
+            if unconfirmed > 0 { Text("待核实 \(unconfirmed)").foregroundStyle(amber) }
           }.font(.system(size: 12)).foregroundStyle(.secondary)
           if d.count(d.out, "queued") > 0 {
             Text("本机队列共有 \(d.count(d.out,"queued")) 条，包括尚未到时的提醒。").font(.caption).foregroundStyle(
@@ -317,7 +320,7 @@ private struct ControlPanel: View {
               "机器人 \(d.count(r,"robot")) · 敏感内容 \(d.count(r,"sensitive")) · 非文本 \(d.count(r,"placeholder")) · 额外排除 \(d.count(r,"excluded"))"
             )
             Text("列表显示最近一条预览，收发方向未知。只在本机筛选。订阅开启后，Dot 可按事件编号读取通过筛选的预览。")
-            Text("只有微信接口受理才能计入已受理，实际送达以手机为准。关掉此窗口不会停止后台服务。")
+            Text("“Mac 可见”只统计在机器人预览里完整匹配的提醒。截断或连续消息可能无法核对，实际送达以手机为准。关掉此窗口不会停止后台服务。")
           }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8).font(.callout)
             .foregroundStyle(.secondary)
         }

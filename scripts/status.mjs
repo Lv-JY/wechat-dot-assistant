@@ -46,6 +46,12 @@ try {
       status.activeTasks,
       '· 微信接口受理',
       status.out.accepted || 0,
+      '· Mac 可见',
+      status.macVisible || 0,
+      '· 待核实',
+      status.unverified || 0,
+      '· 微信拒绝',
+      status.out.rejected || 0,
     );
   }
   if (!alive) process.exitCode = 1;

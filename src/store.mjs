@@ -39,6 +39,10 @@ export class Store {
         'CREATE INDEX IF NOT EXISTS ix_outgoing ON outgoing(status,at)',
       ].join(';\n'),
     );
+    const columns = this.all('PRAGMA table_info(outgoing)').map((x) => x.name);
+    if (!columns.includes('attempted'))
+      this.db.exec('ALTER TABLE outgoing ADD COLUMN attempted INTEGER');
+    if (!columns.includes('seen')) this.db.exec('ALTER TABLE outgoing ADD COLUMN seen INTEGER');
     // A crash after transmission has ambiguous delivery. Do not repeat it.
     this.db.exec("UPDATE outgoing SET status='uncertain' WHERE status='sending'");
   }
@@ -300,13 +304,35 @@ export class Store {
         now,
       );
       if (!r) return;
-      this.run("UPDATE outgoing SET status='sending' WHERE id=?", r.id);
+      this.run("UPDATE outgoing SET status='sending',attempted=? WHERE id=?", now, r.id);
       return { id: r.id, ...this.home.unpack('out:' + r.id, r.body) };
     });
   }
   settle(id, status) {
-    if (!['accepted', 'rejected', 'uncertain'].includes(status)) throw Error('invalid_status');
+    if (!['accepted', 'submitted', 'rejected', 'uncertain'].includes(status))
+      throw Error('invalid_status');
     this.run("UPDATE outgoing SET status=? WHERE id=? AND status='sending'", status, id);
+  }
+  // A local observation is independent of the API response and is not a phone read receipt.
+  observeEcho(body, now = Date.now()) {
+    const compact = (s) => s.normalize('NFKC').replace(/[\s\p{Cf}\[\]【】]/gu, '');
+    const prefix = '微信待办';
+    const raw = compact(body);
+    if (!raw.startsWith(prefix)) return false;
+    const text = raw.slice(prefix.length);
+    if (!text) return false;
+    const recent = this.all(
+      "SELECT id,body,seen FROM outgoing WHERE attempted>=? AND attempted<=? AND status IN ('sending','submitted','accepted','uncertain') ORDER BY attempted DESC LIMIT 51",
+      now - 120000,
+      now + 1000,
+    );
+    if (recent.length > 50) return false;
+    const matches = recent.filter((r) => compact(this.home.unpack('out:' + r.id, r.body).text) === text);
+    if (matches.length !== 1 || matches[0].seen != null) return false;
+    return (
+      this.run('UPDATE outgoing SET seen=? WHERE id=? AND seen IS NULL', now, matches[0].id).changes ===
+      1
+    );
   }
   prune(now = Date.now()) {
     this.run('DELETE FROM events WHERE t<?', now - day);
@@ -321,6 +347,8 @@ export class Store {
       waiting: count('events WHERE delivered IS NULL AND decision IS NULL'),
       analyzed: count('events WHERE decision IS NOT NULL'),
       activeTasks: count('tasks WHERE closed IS NULL'),
+      macVisible: count('outgoing WHERE seen IS NOT NULL'),
+      unverified: count("outgoing WHERE seen IS NULL AND status IN ('submitted','uncertain')"),
       out: Object.fromEntries(
         this.all('SELECT status,count(*) AS n FROM outgoing GROUP BY status').map((r) => [
           r.status,
