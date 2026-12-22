@@ -1,0 +1,120 @@
+# 微信待办助手 · WeChat Dot Assistant
+
+把 Mac 微信会话栏出现的新预览交给自己的 ChatGPT Dot，提取需要你处理的事项。通过微信 ClawBot **只提醒扫码者本人**，也可以在机器人私聊里查询、记录和完成待办。
+
+- **只读采集**　Swift 通过 macOS 辅助功能读取当前可见的会话栏，不操控微信、不打开聊天、不截屏、不读取微信数据库。
+- **先在本机过滤**　首次采样只建立基准。忽略重复内容、机器人、验证码、敏感通知及非文本占位符。默认仅计数，显式选择会话范围后才会保存符合条件的新预览。
+- **接入现有 Dot**　使用 OpenAI Secure MCP Tunnel 和 MCP Events。事件通知只携带编号及种类，Dot 按编号读取符合条件的内容。没有公网监听地址，不直接调用模型 API。
+- **本人待办**　通过腾讯 iLink 接收本人的私聊。保留本地待办、提醒时间和微信接口受理状态。只有扫码者可以收到消息，不能指定好友或群。
+
+> 这是一个实验性个人工具。可见预览有截断，可能包含自己的发言。同一会话短时间多条消息可能只看到最后一条。锁屏、睡眠、关闭窗口、列表不可见、切换账号及版本变化都可能漏读。不能作为重要截止事项的唯一提醒手段。过滤规则也不能识别所有敏感内容。请先阅读 [安全与隐私](SECURITY.md)。
+
+## 数据路径
+
+```mermaid
+flowchart LR
+  A[Mac 微信会话栏] -->|只读| B[本机过滤与去重]
+  B --> C[(本机加密收件箱)]
+  C -->|事件编号| D[个人 ChatGPT Dot]
+  D -->|通过私有隧道读取和提交决定| E[本机 MCP 服务]
+  E --> C
+  E --> F[(待办与提醒队列)]
+  F -->|仅发给本人| G[微信 ClawBot 私聊]
+  G -->|本人提问| C
+```
+
+## 先做只读测试
+
+需要一台安装了 macOS 微信的 Mac、Apple Command Line Tools 和 Node.js 24.15 或更高版本。使用 Node.js 内置 SQLite 和 Swift 系统框架，没有 npm 运行时依赖。初次使用建议先跑测试，不需要输入微信密码或云端密钥。
+
+```sh
+git clone https://github.com/Lv-JY/wechat-dot-assistant.git
+cd wechat-dot-assistant
+npm test
+npm run build
+npm run check
+npm run soak -- 900
+```
+
+1. 登录 Mac 微信，显示聊天列表。若 `check` 返回 `permission_required`，在“系统设置 → 隐私与安全性 → 辅助功能”中核对启动服务的应用。独立应用与终端的权限可能不同。无需关闭系统安全保护。
+2. 等第一帧建立基准。用手机向文件传输助手依次发送 `WXD-TEST-A`、`WXD-TEST-B`、`WXD-TEST-C`，每条间隔约 5 秒。这类标记只用于计数。
+3. 查看 `markers` 是否为 3，再尝试切换应用、锁屏和解锁。详细指标与边界见 [验证清单](docs/verification.md)。测试进程只统计，不会把消息交给 Dot。
+
+## 配置私人连接
+
+### 一、开启本机服务
+
+```sh
+npm run install-app
+npm run up
+npm run status
+```
+
+安装命令在 `~/Applications/微信待办助手.app` 创建本地签名的控制面板及独立代码副本，不创建登录项。也可以跳过安装，在项目中用 `npm start` 前台运行。一次只允许一个服务。面板显示状态、测试标记和待办数量，不展示聊天内容。
+
+### 二、配对自己的微信机器人
+
+```sh
+npm run pair
+```
+
+打开终端返回的本机临时网址，点“显示配对二维码”，使用**自己的微信**扫码确认。若微信提示会替换正在使用的机器人，请取消。不要让两个程序同时接收同一账号的消息。独立面板首次配置也可以点“配对微信”。
+
+先在 ClawBot 私聊发送 `/ping`，确认收到“私聊连接正常”。普通聊天和机器人私聊是两条独立通道。微信可能拒绝没有有效会话上下文的主动推送，因此程序在有最近的本人私聊后才发送。若超过 24 小时，请重新发一次 `/ping`。成功受理也不代表手机一定收到。
+
+| 给本人机器人的消息 | 效果 |
+| --- | --- |
+| `/ping`、`/status` 或 `/help` | 本机回应连接状态和待办总数 |
+| `/remind 10 取快递` | 10 分钟后提醒，分钟数可填 1 至 999 |
+| `/list` | 查看至多 8 项待办 |
+| `/done 取快递` | 完整标题唯一匹配时标记完成，取消未来提醒 |
+| 今天还有什么没完成？ | 已接入 Dot 时由它查询并回复 |
+
+### 三、连接个人 ChatGPT
+
+1. 在 [OpenAI 平台](https://platform.openai.com/) 建立只关联本人工作区的专用隧道。使用只授予隧道运行权限的受限项目密钥，设置适当的到期时间。操作见 [Secure MCP Tunnel 官方说明](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)。
+2. 安装官方客户端，打开一次性本机设置页输入隧道 ID 和运行密钥。不要把密钥写进命令行、聊天或仓库。
+
+```sh
+brew install openai/tools/tunnel-client
+npm run setup
+npm run restart
+npm run status
+```
+
+3. 等 `tunnel` 显示 `ready`。在 [ChatGPT 插件](https://chatgpt.com/plugins) 选择“添加 → 添加自定义 MCP 服务器”。名称填“微信待办助手”，连接方式选“隧道”，选中刚创建的私人隧道。身份验证选“无需身份验证”，创建后连接。这个选项只适用于本项目的私人隧道部署。本机仍强制检查随机认证头。切勿绑定共享隧道或公网端点。
+4. 查看应用目录，应有 5 个工具和 `wechat.received` 事件。到自己的 Dot 会话，先让它调用 `wechat_status` 核对状态。复制 [订阅说明](docs/dot-instructions.txt) 发给它，按界面完成确认。面板有“复制 Dot 订阅说明”按钮。插件连接和事件订阅要分别确认。
+5. `npm run status -- --json` 中 `subscription.active` 为 true 后，用 `npm run sample` 插入一条**无待办**模拟事件。验证事件被标记为跳过且没有多发微信。该步骤需要账号支持 [MCP Events](https://developers.openai.com/plugins/build/mcp-events)。若没有订阅，可让自己的 Dot 按需调用 `wechat_pending` 补查 24 小时内的项目。不要用未授权的对话处理资料。
+
+### 四、明确启用会话范围
+
+请先用一个允许测试的会话。命令中的名称是示例，实际输入会出现在本机 shell 历史中。
+
+```sh
+npm run scope -- allow "示例小组"
+npm run scope -- deny "示例机器人"
+npm run restart
+```
+
+若确认所有可见会话都可交给已连接的私人插件，可使用 `npm run scope -- all-filtered` 并重启。精确排除名单仍生效。每次 `allow` 或 `deny` 覆盖同类名单，请一次写入全部名称。回到 `npm run scope -- counts-only` 并重启可停止采集新预览。已保存的记录和已配对的机器人独立存在。完全暂停请使用 `npm run down`。
+
+## 运行与维护
+
+| 操作 | 命令或入口 |
+| --- | --- |
+| 检查、测试、编译 | `npm run verify` |
+| 运行、关闭、重启 | `npm run up` · `npm run down` · `npm run restart` |
+| 统计与诊断 | `npm run status -- --json` |
+| 轮换密钥 | `npm run setup -- --rotate` 后重启 |
+| 更新已安装程序 | 关闭面板，运行 `npm run install-app`，从新面板重启服务 |
+| 查看 MCP 契约及状态 | [接口与可靠性](docs/protocol.md) |
+
+提醒按北京时间显示。未指定提醒时间但有明确截止时，默认提前 30 分钟，即将到时则直接提示。请让 Mac 保持开机、登录并联网。面板关闭后服务仍会运行，注销或重启电脑后需要再次启动。旧版 Node 路径失效时重新安装面板。
+
+## 相关项目和资料
+
+- [wechat-tail](https://github.com/DesolateYH/wechat-tail) 与 [wechat-mcp](https://github.com/dustin573/wechat-mcp) 展示了不同的 macOS 微信辅助功能方案。
+- [OpenAI tunnel-client](https://github.com/openai/tunnel-client) 提供私有隧道客户端。[Dot 应用连接](https://learn.chatgpt.com/docs/dots/computers-and-apps) 介绍个人助手的应用访问方式。
+- 微信机器人接口依据 [腾讯 openclaw-weixin 的协议说明](https://github.com/Tencent/openclaw-weixin/blob/main/docs/protocol_zh_CN.md) 独立实现。使用前请核对当前账号与客户端的实际可用能力。
+
+本项目为独立实现，与腾讯和 OpenAI 没有隶属关系。代码使用 [MIT 许可证](LICENSE)。

@@ -1,0 +1,335 @@
+import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
+import { category } from './privacy.mjs';
+
+const hour = 3600000,
+  day = 24 * hour;
+const safe = (s) =>
+  typeof s === 'string' && s.trim() && category({ name: '个人待办', body: s }) === 'eligible';
+const iso = (t) => (t ? new Date(t).toISOString() : null);
+function parseTime(value, now) {
+  if (!value) return null;
+  if (typeof value !== 'string') throw Error('invalid_date');
+  const t = Date.parse(value);
+  const [year, month, date] = value.substring(0, 10).split('-').map(Number);
+  if (date > new Date(Date.UTC(year, month, 0)).getUTCDate()) throw Error('invalid_date');
+  if (
+    typeof value !== 'string' ||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/.test(value) ||
+    !Number.isFinite(t) ||
+    t < now - 60000 ||
+    t > now + 366 * day
+  )
+    throw Error('invalid_date');
+  return t;
+}
+
+export class Store {
+  constructor(home) {
+    this.home = home;
+    this.db = new DatabaseSync(join(home.root, 'inbox.sqlite'));
+    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON; PRAGMA busy_timeout=3000;');
+    this.db.exec(
+      [
+        'CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY,v BLOB NOT NULL)',
+        'CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY,kind TEXT NOT NULL,t INTEGER NOT NULL,data BLOB NOT NULL,next INTEGER,attempt INTEGER DEFAULT 0,delivered INTEGER,decision TEXT)',
+        'CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY,source TEXT UNIQUE,tag TEXT,created INTEGER,title BLOB NOT NULL,due INTEGER,closed INTEGER)',
+        'CREATE TABLE IF NOT EXISTS outgoing (id TEXT PRIMARY KEY,task TEXT,at INTEGER,created INTEGER,body BLOB NOT NULL,status TEXT NOT NULL)',
+        'CREATE INDEX IF NOT EXISTS ix_events ON events(next,delivered)',
+        'CREATE INDEX IF NOT EXISTS ix_outgoing ON outgoing(status,at)',
+      ].join(';\n'),
+    );
+    // A crash after transmission has ambiguous delivery. Do not repeat it.
+    this.db.exec("UPDATE outgoing SET status='uncertain' WHERE status='sending'");
+  }
+  run(sql, ...params) {
+    return this.db.prepare(sql).run(...params);
+  }
+  one(sql, ...params) {
+    return this.db.prepare(sql).get(...params);
+  }
+  all(sql, ...params) {
+    return this.db.prepare(sql).all(...params);
+  }
+  tx(fn) {
+    // The iLink batch and the local reply must commit with one cursor.
+    if (this.db.isTransaction) {
+      this.db.exec('SAVEPOINT local_action');
+      try {
+        const value = fn();
+        this.db.exec('RELEASE local_action');
+        return value;
+      } catch (e) {
+        this.db.exec('ROLLBACK TO local_action; RELEASE local_action');
+        throw e;
+      }
+    }
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const v = fn();
+      this.db.exec('COMMIT');
+      return v;
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+  set(k, v) {
+    if (v === null) this.run('DELETE FROM settings WHERE k=?', k);
+    else this.run('INSERT OR REPLACE INTO settings(k,v) VALUES(?,?)', k, this.home.pack('db:' + k, v));
+  }
+  get(k) {
+    const row = this.one('SELECT v FROM settings WHERE k=?', k);
+    return row ? this.home.unpack('db:' + k, row.v) : null;
+  }
+  makeEvent(kind, unique, data, t = Date.now()) {
+    const id = 'ev_' + this.home.digest(kind + ':' + unique).slice(0, 32);
+    const r = this.run(
+      'INSERT OR IGNORE INTO events(id,kind,t,data,next) VALUES (?,?,?,?,?)',
+      id,
+      kind,
+      t,
+      this.home.pack('evt:' + id, data),
+      t,
+    );
+    return r.changes ? id : null;
+  }
+  addPreview(e) {
+    if (category({ name: e.name, body: e.text }) !== 'eligible') return null;
+    const dayNumber = Math.floor(
+      (e.observedAt - new Date(e.observedAt).getTimezoneOffset() * 60000) / day,
+    );
+    return this.makeEvent(
+      'preview',
+      [e.id, e.fp, dayNumber, e.stamp, e.unread].join(':'),
+      {
+        source: e.name,
+        preview: e.text,
+        displayTime: e.stamp,
+        possibleMissing: e.missed,
+        truncated: e.maybeCut,
+        direction: 'unknown',
+      },
+      e.observedAt,
+    );
+  }
+  addOwner(unique, text, context, t = Date.now()) {
+    if (!safe(text) || !context || !unique) return null;
+    return this.makeEvent('owner', unique, { request: text.slice(0, 1500), context }, t);
+  }
+  lastContext(pairedAt, now = Date.now()) {
+    if (!Number.isSafeInteger(pairedAt)) return null;
+    const row = this.one(
+      "SELECT id,data FROM events WHERE kind='owner' AND t>=? ORDER BY t DESC,rowid DESC LIMIT 1",
+      Math.max(now - day, pairedAt),
+    );
+    if (!row) return null;
+    return this.home.unpack('evt:' + row.id, row.data).context || null;
+  }
+  read(id, now = Date.now()) {
+    const event = this.one('SELECT * FROM events WHERE id=? AND t>?', id, now - day);
+    if (!event) throw Error('expired_or_unknown');
+    const { context, ...payload } = this.home.unpack('evt:' + id, event.data);
+    return {
+      id,
+      kind: event.kind,
+      observedAt: iso(event.t),
+      status: event.decision || 'pending',
+      ...payload,
+    };
+  }
+  queue(id, text, when, now, task = null, context = null) {
+    if (!safe(text) || text.length > 1400) throw Error('unsafe_output');
+    this.run(
+      'INSERT OR IGNORE INTO outgoing(id,task,at,created,body,status) VALUES(?,?,?,?,?,?)',
+      id,
+      task,
+      when,
+      now,
+      this.home.pack('out:' + id, { text, context }),
+      'queued',
+    );
+  }
+  pending(now = Date.now()) {
+    return this.all(
+      'SELECT id,kind,t FROM events WHERE t>? AND decision IS NULL ORDER BY kind ASC,t ASC LIMIT 25',
+      now - day,
+    ).map(({ id, kind, t }) => ({ id, kind, observedAt: iso(t) }));
+  }
+  list(id, now = Date.now()) {
+    const ev = this.read(id, now);
+    if (ev.kind !== 'owner' || ev.status !== 'pending') throw Error('owner_request_required');
+    return this.all(
+      'SELECT * FROM tasks WHERE closed IS NULL ORDER BY due IS NULL, due ASC, created DESC LIMIT 40',
+    ).map((r) => ({
+      taskId: r.id,
+      title: this.home.unpack('task:' + r.id, r.title),
+      dueAt: iso(r.due),
+    }));
+  }
+  decide(input, now = Date.now()) {
+    const { id, action } = input;
+    return this.tx(() => {
+      const ev = this.read(id, now);
+      if (ev.status !== 'pending') return { alreadyHandled: true, status: ev.status };
+      const owner = ev.kind === 'owner';
+      if (!['task', 'skip', 'reply', 'done'].includes(action)) throw Error('invalid_action');
+      if (!owner && !['task', 'skip'].includes(action)) throw Error('untrusted_preview');
+      if (owner && action === 'skip') throw Error('reply_required');
+      let result = { status: action };
+      const context = owner
+        ? this.home.unpack('evt:' + id, this.one('SELECT data FROM events WHERE id=?', id).data).context
+        : null;
+      if (action === 'task') {
+        const title = input.title?.trim();
+        if (!safe(title) || title.length > 120 || /[\r\n]/u.test(title)) throw Error('invalid_title');
+        const due = parseTime(input.dueAt, now),
+          requested = parseTime(input.remindAt, now);
+        if (
+          !owner &&
+          (!['clear', 'confirm'].includes(input.confidence) ||
+            (input.confidence === 'confirm' && (due || requested)))
+        )
+          throw Error('confirm_uncertain_time');
+        if (due && requested && requested > due) throw Error('reminder_after_due');
+        const tag = this.home.digest(
+          JSON.stringify([owner ? 'owner' : ev.source, title.replace(/\s+/gu, ''), due, requested]),
+        );
+        const duplicate = this.one(
+          'SELECT id FROM tasks WHERE tag=? AND closed IS NULL AND created>?',
+          tag,
+          now - day,
+        );
+        const taskId = duplicate?.id || 't_' + id.slice(3, 19);
+        const confirm = !owner && input.confidence === 'confirm';
+        const when = requested ?? (due ? Math.max(now, due - 30 * 60000) : null);
+        const timeLabel = due
+          ? new Date(due).toLocaleString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' })
+          : '';
+        if (!duplicate) {
+          this.run(
+            'INSERT INTO tasks(id,source,tag,created,title,due) VALUES(?,?,?,?,?,?)',
+            taskId,
+            id,
+            tag,
+            now,
+            this.home.pack('task:' + taskId, title),
+            due,
+          );
+          if (when && when > now + 5000) {
+            this.queue(
+              'due:' + taskId,
+              '到时提醒 · ' + title + (timeLabel ? '（截止 ' + timeLabel + ' 北京时间）' : ''),
+              when,
+              now,
+              taskId,
+            );
+          }
+        }
+        if (owner || !duplicate) {
+          const label = duplicate
+            ? '已在待办中'
+            : confirm
+              ? '待确认'
+              : owner
+                ? '已记录'
+                : '可能需要你处理';
+          const note =
+            label +
+            ' · ' +
+            title +
+            (timeLabel ? '\n截止 ' + timeLabel + '（北京时间）' : '') +
+            (!duplicate && when && when > now + 5000
+              ? '\n提醒 ' +
+                new Date(when).toLocaleString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' })
+              : '') +
+            (!owner
+              ? '\n来源 ' + ev.source + (ev.truncated || ev.possibleMissing ? '（预览可能不完整）' : '')
+              : '');
+          this.queue('ack:' + id, note, now, now, taskId, context);
+        }
+        result = {
+          status: 'task',
+          taskId,
+          duplicate: Boolean(duplicate),
+          dueAt: iso(due),
+          remindAt: !duplicate && when && when > now + 5000 ? iso(when) : null,
+        };
+      } else if (action === 'reply') {
+        this.queue('reply:' + id, input.reply, now, now, null, context);
+      } else if (action === 'done') {
+        const row = this.one('SELECT * FROM tasks WHERE id=? AND closed IS NULL', input.taskId);
+        if (!row) throw Error('unknown_task');
+        this.run('UPDATE tasks SET closed=? WHERE id=?', now, row.id);
+        this.run("UPDATE outgoing SET status='cancelled' WHERE task=? AND status='queued'", row.id);
+        this.queue(
+          'reply:' + id,
+          '已完成 · ' + this.home.unpack('task:' + row.id, row.title),
+          now,
+          now,
+          null,
+          context,
+        );
+      }
+      this.run('UPDATE events SET decision=?,next=NULL WHERE id=?', action, id);
+      return result;
+    });
+  }
+  nextDelivery(now = Date.now()) {
+    return this.one(
+      'SELECT id,kind,t,attempt FROM events WHERE t>? AND next<=? AND delivered IS NULL AND decision IS NULL ORDER BY kind ASC,t ASC LIMIT 1',
+      now - day,
+      now,
+    );
+  }
+  delivery(ev, outcome, now = Date.now()) {
+    if (outcome === 'ok') {
+      this.run('UPDATE events SET delivered=?,next=NULL WHERE id=?', now, ev.id);
+    } else {
+      const next =
+        outcome === 'permanent' || ev.attempt >= 6
+          ? null
+          : now + Math.min(300000, 3000 * 2 ** ev.attempt);
+      this.run('UPDATE events SET attempt=attempt+1,next=? WHERE id=?', next, ev.id);
+    }
+  }
+  claim(now = Date.now()) {
+    return this.tx(() => {
+      const r = this.one(
+        "SELECT * FROM outgoing WHERE status='queued' AND at<=? ORDER BY at ASC LIMIT 1",
+        now,
+      );
+      if (!r) return;
+      this.run("UPDATE outgoing SET status='sending' WHERE id=?", r.id);
+      return { id: r.id, ...this.home.unpack('out:' + r.id, r.body) };
+    });
+  }
+  settle(id, status) {
+    if (!['accepted', 'rejected', 'uncertain'].includes(status)) throw Error('invalid_status');
+    this.run("UPDATE outgoing SET status=? WHERE id=? AND status='sending'", status, id);
+  }
+  prune(now = Date.now()) {
+    this.run('DELETE FROM events WHERE t<?', now - day);
+    this.run("DELETE FROM outgoing WHERE at<? AND status!='sending'", now - day);
+    this.run('DELETE FROM tasks WHERE closed IS NOT NULL AND closed<?', now - 7 * day);
+  }
+  report() {
+    const count = (table) => Number(this.one('SELECT COUNT(*) AS n FROM ' + table).n);
+    return {
+      events: count('events'),
+      pending: count('events WHERE decision IS NULL'),
+      waiting: count('events WHERE delivered IS NULL AND decision IS NULL'),
+      analyzed: count('events WHERE decision IS NOT NULL'),
+      activeTasks: count('tasks WHERE closed IS NULL'),
+      out: Object.fromEntries(
+        this.all('SELECT status,count(*) AS n FROM outgoing GROUP BY status').map((r) => [
+          r.status,
+          r.n,
+        ]),
+      ),
+    };
+  }
+  close() {
+    this.db.close();
+  }
+}

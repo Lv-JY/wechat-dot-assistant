@@ -1,0 +1,342 @@
+import AppKit
+import ApplicationServices
+import Combine
+import SwiftUI
+
+private typealias Fields = [String: Any]
+private let green = Color(red: 0.08, green: 0.48, blue: 0.36)
+private let amber = Color(red: 0.75, green: 0.41, blue: 0.05)
+private let root = FileManager.default.homeDirectoryForCurrentUser
+  .appendingPathComponent("Library/Application Support/WeChatDot")
+private let resources = Bundle.main.resourceURL!
+private let serviceDir = resources.appendingPathComponent("service")
+
+private struct Snapshot {
+  var values: Fields = [:]
+  var reader: Fields { values["reader"] as? Fields ?? [:] }
+  var bot: Fields { values["bot"] as? Fields ?? [:] }
+  var out: Fields { values["out"] as? Fields ?? [:] }
+  var subscription: Fields { values["subscription"] as? Fields ?? [:] }
+  var mode: String { values["mode"] as? String ?? "stopped" }
+  var active: Bool {
+    guard mode != "stopped", let stamp = values["updated"] as? String else { return false }
+    let parser = ISO8601DateFormatter()
+    parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return abs(parser.date(from: stamp)?.timeIntervalSinceNow ?? 1000) < 20
+  }
+  var reading: Bool { active && reader["lastState"] as? String == "ok" }
+  var listening: Bool { reading && mode != "counts_only" }
+  var connected: Bool { active && values["tunnel"] as? String == "ready" }
+  var subscribed: Bool { connected && subscription["active"] as? Bool == true }
+  var online: Bool { active && bot["state"] as? String == "online" }
+  var canReply: Bool { online && bot["hasContext"] as? Bool == true }
+  var ready: Bool { listening && subscribed && canReply }
+  var locked: Bool { reader["lastState"] as? String == "screen_locked" }
+  var readerHint: String {
+    guard active else { return "服务尚未运行" }
+    switch reader["lastState"] as? String {
+    case "ok": return mode == "counts_only" ? "仅测试计数" : mode == "allowlist" ? "仅指定会话" : "已过滤可见会话"
+    case "wechat_offline": return "先登录 Mac 微信"
+    case "screen_locked": return "解锁后自动恢复"
+    case "permission_required": return "需辅助功能权限"
+    case "multiple_instances": return "检测到多个微信"
+    case "starting": return "正在检查会话栏"
+    default: return "请显示微信会话栏"
+    }
+  }
+  var botHint: String {
+    guard active else { return "服务尚未运行" }
+    switch bot["state"] as? String {
+    case "online": return canReply ? "本人私聊已就绪" : "请先发送 /ping"
+    case "starting": return "等待微信响应"
+    case "unpaired": return "尚未配对"
+    case "session_expired": return "微信登录已过期"
+    default: return "暂时离线"
+    }
+  }
+  var title: String {
+    if !active { return "服务已停止" }
+    if locked { return "锁屏期间暂停采集" }
+    if !reading { return "暂时读不到会话栏" }
+    if mode == "counts_only" { return "正在做本机计数测试" }
+    if ready { return "正在监听微信待办" }
+    return "等待完成连接"
+  }
+  var text: String {
+    if !active { return "启动后以当前会话列表为基准，不补读聊天历史。" }
+    if locked { return "解锁后会重新建立基准，锁屏期间的预览可能遗漏。" }
+    if !reading { return readerHint + "。恢复后可再次检查采样计数。" }
+    if !connected { return "正在等待私有隧道就绪。若持续断开，请检查网络和运行密钥。" }
+    if !canReply {
+      if online { return "微信已配对。请在 ClawBot 私聊里发 /ping，建立本人回复通道。" }
+      return "确认本人微信机器人已配对，再在 ClawBot 私聊发送 /ping。"
+    }
+    if !subscribed { return "将下方的订阅说明粘贴到你自己的 Dot 聊天，再确认订阅。" }
+    if mode == "counts_only" { return "仅统计变化，微信预览不会写入待办或交给 Dot。" }
+    return "只提醒你本人。快速连发可能合并，预览也可能包含自己发的消息。"
+  }
+  static func read() -> Snapshot {
+    guard let bytes = try? Data(contentsOf: root.appendingPathComponent("run/status.json")),
+      let object = try? JSONSerialization.jsonObject(with: bytes) as? Fields
+    else { return Snapshot() }
+    return Snapshot(values: object)
+  }
+  func count(_ fields: Fields, _ key: String) -> Int { fields[key] as? Int ?? 0 }
+}
+
+private struct Tile: View {
+  let icon: String
+  let name: String
+  let hint: String
+  let good: Bool
+  var body: some View {
+    HStack(spacing: 11) {
+      Image(systemName: icon).font(.system(size: 17, weight: .medium)).frame(width: 32, height: 32)
+        .foregroundStyle(good ? green : amber)
+        .background((good ? green : amber).opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
+      VStack(alignment: .leading, spacing: 4) {
+        Text(name).font(.system(size: 13, weight: .semibold))
+        Text(hint).foregroundStyle(.secondary).font(.system(size: 12))
+      }
+      Spacer()
+      Circle().fill(good ? green : amber).frame(width: 6, height: 6)
+    }.padding(14).background(Color.primary.opacity(0.032), in: RoundedRectangle(cornerRadius: 12))
+  }
+}
+
+@MainActor private final class LocalControl: ObservableObject {
+  @Published var data = Snapshot.read()
+  @Published var busy = false
+  @Published var formOpen = false
+  @Published var note = ""
+  func refresh() { data = Snapshot.read() }
+  func promptForAccessibility() {
+    let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+    let granted = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
+    note = granted ? "当前应用已获授权。请稍候，监听器会重试。" : "请在 macOS 辅助功能设置中核对此应用。你可以随时撤销授权。"
+  }
+  func copyPrompt() {
+    do {
+      let text = try String(
+        contentsOf: serviceDir.appendingPathComponent("docs/dot-instructions.txt"), encoding: .utf8)
+      let board = NSPasteboard.general
+      board.clearContents()
+      if board.setString(text, forType: .string) { note = "订阅说明已复制，请粘贴到你自己的 Dot 聊天。" }
+    } catch { note = "读取说明失败，请检查本机安装。" }
+  }
+  func run(_ action: String) {
+    guard !busy, ["start", "stop", "restart", "sample", "pair", "setup"].contains(action) else {
+      return
+    }
+    guard let info = Bundle.main.object(forInfoDictionaryKey: "LocalNodePath") as? String,
+      FileManager.default.isExecutableFile(atPath: info)
+    else {
+      note = "找不到 Node.js，请重新运行本机安装命令。"
+      return
+    }
+    if formOpen && (action == "pair" || action == "setup") {
+      note = "本机设置页面已打开，请先完成设置。"
+      return
+    }
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: info)
+    p.currentDirectoryURL = serviceDir
+    p.environment = [
+      "HOME": FileManager.default.homeDirectoryForCurrentUser.path,
+      "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", "LANG": "zh_CN.UTF-8",
+    ]
+    p.standardInput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    let form = action == "pair" || action == "setup"
+    let pipe = Pipe()
+    p.standardOutput = pipe
+    if form {
+      p.arguments = action == "pair" ? ["scripts/pair.mjs"] : ["scripts/configure.mjs", "--rotate"]
+      pipe.fileHandleForReading.readabilityHandler = { handle in
+        let bytes = handle.availableData
+        if bytes.isEmpty {
+          handle.readabilityHandler = nil
+          return
+        }
+        let value =
+          String(decoding: bytes, as: UTF8.self).split(separator: "\n").first.map(String.init) ?? ""
+        guard value.hasPrefix("http://127.0.0.1:"), let url = URL(string: value),
+          url.host == "127.0.0.1",
+          url.user == nil, url.password == nil, url.port != nil, url.path == "/"
+        else { return }
+        handle.readabilityHandler = nil
+        DispatchQueue.main.async { NSWorkspace.shared.open(url) }
+      }
+    } else {
+      p.arguments = ["scripts/control.mjs", action]
+    }
+    p.terminationHandler = { [weak self] process in
+      let code = process.terminationStatus
+      DispatchQueue.main.async { [weak self] in
+        if form { self?.formOpen = false } else { self?.busy = false }
+        self?.refresh()
+        self?.note =
+          code != 0
+          ? "操作未完成，请查看本机运行说明。"
+          : action == "sample"
+            ? "已插入联调样本。请核对 Dot 是否处理。" : action == "setup" ? "如已更换运行密钥，请重启服务。" : ""
+      }
+    }
+    do {
+      busy = true
+      note = form ? "请在本机浏览器完成设置。" : "正在操作本机服务…"
+      try p.run()
+      if form {
+        busy = false
+        formOpen = true
+      }
+    } catch {
+      busy = false
+      note = "服务无法启动，请检查安装。"
+    }
+  }
+}
+
+private struct Metric: View {
+  let name: String
+  let value: String
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(value).font(.system(size: 22, weight: .semibold, design: .rounded)).monospacedDigit()
+      Text(name).font(.system(size: 12)).foregroundStyle(.secondary)
+    }.frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+private struct ControlPanel: View {
+  @StateObject var control = LocalControl()
+  let timer = Timer.publish(every: 4, on: .main, in: .common).autoconnect()
+  var body: some View {
+    let d = control.data
+    let r = d.reader
+    let changes = d.count(r, "fresh") + d.count(r, "changed")
+    let unconfirmed = d.count(d.out, "uncertain") + d.count(d.out, "rejected")
+    ScrollView {
+      VStack(alignment: .leading, spacing: 17) {
+        HStack(spacing: 12) {
+          Image(systemName: "checkmark.bubble.fill").font(.system(size: 23))
+            .foregroundStyle(.white).frame(width: 43, height: 43)
+            .background(
+              LinearGradient(
+                colors: [green, Color(red: 0.04, green: 0.34, blue: 0.29)], startPoint: .topLeading,
+                endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 13))
+          VStack(alignment: .leading, spacing: 3) {
+            Text("微信待办助手").font(.system(size: 19, weight: .bold))
+            Text("本机服务  /  本人私聊").font(.caption).foregroundStyle(.secondary)
+          }
+          Spacer()
+          Button(d.active ? "停止服务" : "启动服务") { control.run(d.active ? "stop" : "start") }
+            .controlSize(.large).disabled(control.busy)
+        }
+        Divider()
+        VStack(alignment: .leading, spacing: 7) {
+          Text(d.title).font(.system(size: 23, weight: .semibold))
+          Text(d.text).font(.system(size: 13)).lineSpacing(3).foregroundStyle(.secondary).fixedSize(
+            horizontal: false, vertical: true)
+        }
+        if d.reader["lastState"] as? String == "permission_required" {
+          HStack(spacing: 12) {
+            Text("辅助功能权限覆盖其他应用。仅在你信任本机代码时允许。").font(.callout)
+            Spacer()
+            Button("检查辅助功能权限") { control.promptForAccessibility() }
+          }.padding(12).background(amber.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        }
+        Grid(horizontalSpacing: 12, verticalSpacing: 10) {
+          GridRow {
+            Tile(icon: "sidebar.left", name: "微信会话栏", hint: d.readerHint, good: d.reading)
+            Tile(
+              icon: "lock.shield", name: "私有隧道", hint: d.connected ? "已连接" : "未连接",
+              good: d.connected)
+          }
+          GridRow {
+            Tile(
+              icon: "waveform.path.ecg", name: "Dot 事件订阅", hint: d.subscribed ? "正在接收事件" : "未生效",
+              good: d.subscribed)
+            Tile(
+              icon: "bubble.left.and.bubble.right", name: "微信 ClawBot", hint: d.botHint,
+              good: d.canReply)
+          }
+        }
+        VStack(alignment: .leading, spacing: 11) {
+          Text("采样与待办").font(.system(size: 13, weight: .semibold))
+          HStack {
+            Metric(name: "有效采样", value: "\(d.count(r,"ok"))")
+            Metric(name: "预览变化", value: "\(changes)")
+            Metric(name: "测试标记", value: "\(d.count(r,"markers"))")
+            Metric(name: "未完成待办", value: "\(d.count(d.values,"activeTasks"))")
+          }
+          Divider()
+          HStack(spacing: 9) {
+            Text("近 24 小时").fontWeight(.medium)
+            Text("待分析 \(d.count(d.values,"pending"))")
+            Text("已处理 \(d.count(d.values,"analyzed"))")
+            Text("已受理 \(d.count(d.out,"accepted"))")
+            if unconfirmed > 0 { Text("发送异常 \(unconfirmed)").foregroundStyle(amber) }
+          }.font(.system(size: 12)).foregroundStyle(.secondary)
+          if d.count(d.out, "queued") > 0 {
+            Text("本机队列共有 \(d.count(d.out,"queued")) 条，包括尚未到时的提醒。").font(.caption).foregroundStyle(
+              .secondary)
+          }
+        }.padding(16).background(
+          Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+        HStack(spacing: 9) {
+          if d.bot["state"] as? String == "unpaired" {
+            Button("配对微信") { control.run("pair") }.disabled(control.busy)
+          }
+          Button("复制 Dot 订阅说明") { control.copyPrompt() }.buttonStyle(.borderedProminent).tint(green)
+          Menu("更多操作") {
+            Button("插入一条模拟事件") { control.run("sample") }.disabled(!d.active)
+            Button("重启服务") { control.run("restart") }.disabled(!d.active)
+            Button("配置或更换隧道密钥…") { control.run("setup") }
+            Divider()
+            Button("查看本机使用说明") {
+              NSWorkspace.shared.open(serviceDir.appendingPathComponent("docs/mac.txt"))
+            }
+          }.fixedSize().disabled(control.busy)
+          Spacer()
+          Button {
+            control.refresh()
+          } label: {
+            Image(systemName: "arrow.clockwise")
+          }.help("刷新状态")
+        }.controlSize(.large)
+        if !control.note.isEmpty {
+          Text(control.note).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+        }
+        DisclosureGroup("采样与隐私") {
+          VStack(alignment: .leading, spacing: 5) {
+            Text(
+              "本次运行总采样 \(d.count(r,"frames")) · 不可用 \(d.count(r,"unavailable")) · 采样中断 \(d.count(r,"gaps"))"
+            )
+            Text(
+              "机器人 \(d.count(r,"robot")) · 敏感内容 \(d.count(r,"sensitive")) · 非文本 \(d.count(r,"placeholder")) · 额外排除 \(d.count(r,"excluded"))"
+            )
+            Text("列表显示最近一条预览，收发方向未知。只在本机筛选。订阅开启后，Dot 可按事件编号读取通过筛选的预览。")
+            Text("只有微信接口受理才能计入已受理，实际送达以手机为准。关掉此窗口不会停止后台服务。")
+          }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8).font(.callout)
+            .foregroundStyle(.secondary)
+        }
+      }.padding(.horizontal, 26).padding(.vertical, 20)
+    }.frame(minWidth: 570, minHeight: 585)
+      .onReceive(timer) { _ in control.refresh() }
+  }
+}
+
+@main
+struct PanelApp: App {
+  @NSApplicationDelegateAdaptor(PanelDelegate.self) var delegate
+  var body: some Scene {
+    Window("微信待办助手", id: "main") {
+      ControlPanel()
+    }.windowStyle(.hiddenTitleBar).defaultSize(width: 600, height: 620).windowResizability(
+      .contentMinSize)
+  }
+}
+final class PanelDelegate: NSObject, NSApplicationDelegate {
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
