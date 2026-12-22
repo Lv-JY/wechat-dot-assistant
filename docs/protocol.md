@@ -13,7 +13,7 @@ MCP 服务只绑定 `127.0.0.1` 随机端口。专用 `tunnel-client` 进程通�
 | `wechat_status` | 连接、读数、事件与发送统计。 |
 | `wechat_pending` | 最近 24 小时最多 25 个未处理编号、种类和时间。 |
 | `wechat_event` | 给出编号读取未处理项目。预览方向固定为 unknown。已处理项目只返回编号与状态。 |
-| `wechat_tasks` | 仅可用一个待处理的 owner 事件编号查询最多 40 条本人待办。 |
+| `wechat_tasks` | 仅可用一个待处理的 owner 事件编号查询最多 40 条本人待办。dueAt 为截止时间，remindAt 仅表示仍在队列内的提醒。按待提醒时间或截止时间排序。 |
 | `wechat_decide` | preview 可 skip 或 task，owner 可 task、reply 或 done。相同事件只提交一次，不能指定收件人。 |
 
 `task` 标题至多 120 个代码单元。预览必须提供 `confidence`。不确定时用 `confirm`，不允许设置具体日期。时间字段使用带偏移量或 Z 的 ISO 8601 字符串。未完成、同来源、同标题、同截止和提醒时间的任务在一天内去重。

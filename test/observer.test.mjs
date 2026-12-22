@@ -15,6 +15,12 @@ test('native listener cannot click, type, launch WeChat or change its AX attribu
   assert.match(swift, /screen_locked/);
   assert.match(swift, /S_IFIFO/);
 });
+test('building never runs the reader and diagnostics skip the chat message list', () => {
+  const swift = readFileSync(new URL('../native/Reader.swift', import.meta.url), 'utf8');
+  const build = readFileSync(new URL('../scripts/build.sh', import.meta.url), 'utf8');
+  assert.doesNotMatch(build, /^\s*\.build\/wechat-ax\b|--check|--pipe/mu);
+  assert.doesNotMatch(swift, /chat_message_list|nonemptyBubbles|children\(node\)\.prefix\(120\)/u);
+});
 test('sidebar supports unread badge, pinned, multiline preview and matching identifier only', () => {
   const input = row('工作', '项目：\n准备报告', '14:50', 3);
   input.title += '\n已置顶';

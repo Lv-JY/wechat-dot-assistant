@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { category } from './privacy.mjs';
+import { scheduleLabel } from './schedule.mjs';
 
 const hour = 3600000,
   day = 24 * hour;
@@ -164,11 +165,15 @@ export class Store {
     const ev = this.read(id, now);
     if (ev.kind !== 'owner' || ev.status !== 'pending') throw Error('owner_request_required');
     return this.all(
-      'SELECT * FROM tasks WHERE closed IS NULL ORDER BY due IS NULL, due ASC, created DESC LIMIT 40',
+      `SELECT t.id,t.title,t.due,o.at AS remind_at FROM tasks t
+       LEFT JOIN outgoing o ON o.id='due:'||t.id AND o.status='queued'
+       WHERE t.closed IS NULL
+       ORDER BY COALESCE(o.at,t.due) IS NULL,COALESCE(o.at,t.due),t.created DESC LIMIT 40`,
     ).map((r) => ({
       taskId: r.id,
       title: this.home.unpack('task:' + r.id, r.title),
       dueAt: iso(r.due),
+      remindAt: iso(r.remind_at),
     }));
   }
   decide(input, now = Date.now()) {
@@ -207,9 +212,7 @@ export class Store {
         const taskId = duplicate?.id || 't_' + id.slice(3, 19);
         const confirm = !owner && input.confidence === 'confirm';
         const when = requested ?? (due ? Math.max(now, due - 30 * 60000) : null);
-        const timeLabel = due
-          ? new Date(due).toLocaleString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' })
-          : '';
+        const scheduled = !duplicate && when && when > now + 5000 ? when : null;
         if (!duplicate) {
           this.run(
             'INSERT INTO tasks(id,source,tag,created,title,due) VALUES(?,?,?,?,?,?)',
@@ -220,33 +223,24 @@ export class Store {
             this.home.pack('task:' + taskId, title),
             due,
           );
-          if (when && when > now + 5000) {
+          if (scheduled) {
             this.queue(
               'due:' + taskId,
-              '到时提醒 · ' + title + (timeLabel ? '（截止 ' + timeLabel + ' 北京时间）' : ''),
-              when,
+              '到时提醒 · ' + title + (due ? '\n' + scheduleLabel(due, null) : ''),
+              scheduled,
               now,
               taskId,
             );
           }
         }
         if (owner || !duplicate) {
-          const label = duplicate
-            ? '已在待办中'
-            : confirm
-              ? '待确认'
-              : owner
-                ? '已记录'
-                : '可能需要你处理';
+          const label = duplicate ? '已在待办中' : confirm ? '待确认' : owner ? '已记录' : '待办建议';
+          const timing = scheduleLabel(due, scheduled);
           const note =
             label +
             ' · ' +
             title +
-            (timeLabel ? '\n截止 ' + timeLabel + '（北京时间）' : '') +
-            (!duplicate && when && when > now + 5000
-              ? '\n提醒 ' +
-                new Date(when).toLocaleString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' })
-              : '') +
+            (timing ? '\n' + timing : '') +
             (!owner
               ? '\n来源 ' + ev.source + (ev.truncated || ev.possibleMissing ? '（预览可能不完整）' : '')
               : '');
@@ -257,7 +251,7 @@ export class Store {
           taskId,
           duplicate: Boolean(duplicate),
           dueAt: iso(due),
-          remindAt: !duplicate && when && when > now + 5000 ? iso(when) : null,
+          remindAt: iso(scheduled),
         };
       } else if (action === 'reply') {
         this.queue('reply:' + id, input.reply, now, now, null, context);

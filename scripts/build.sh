@@ -4,7 +4,6 @@ cd "$(dirname "$0")/.."
 umask 077
 mkdir -p .build
 swiftc -O native/Reader.swift -o .build/wechat-ax
-.build/wechat-ax --check
 
 swiftc -O native/QR.swift -o .build/local-qr
 swiftc -parse-as-library -O native/Panel.swift -o .build/WechatDotPanel

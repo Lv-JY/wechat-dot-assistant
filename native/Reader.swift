@@ -13,8 +13,6 @@ struct Frame: Encodable {
   var sampledAt = Int64(Date().timeIntervalSince1970 * 1000)
   var rows: [SidebarItem] = []
   var visiblePreviews = 0
-  var messageList = false
-  var nonemptyBubbles = 0
 }
 
 private func attribute(_ target: AXUIElement, _ name: String) -> CFTypeRef? {
@@ -69,11 +67,6 @@ private func scan(_ stream: Bool) -> Frame {
       {
         if sidebar != nil { return Frame(state: "ambiguous_sidebar") }
         sidebar = node
-      } else if !stream && (["消息", "Messages"].contains(title) || id == "chat_message_list") {
-        frame.messageList = true
-        for bubble in children(node).prefix(120) {
-          if !string(bubble, "AXTitle").isEmpty { frame.nonemptyBubbles += 1 }
-        }
       }
     } else if depth < 24
       && [

@@ -1,7 +1,6 @@
 // Explicit owner commands are available even when the cloud subscription is offline.
 // The sidebar never calls this function. Other text stays pending for the connected Dot.
-const time = (value) =>
-  new Date(value).toLocaleString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' });
+import { scheduleLabel } from './schedule.mjs';
 
 export function ownerCommand(db, id, text, created, now = Date.now()) {
   const reply = (message) => db.decide({ id, action: 'reply', reply: message }, now);
@@ -20,10 +19,15 @@ export function ownerCommand(db, id, text, created, now = Date.now()) {
   }
   if (/^\/list$/iu.test(text)) {
     const all = db.list(id, now);
-    const tasks = all.slice(0, 8);
-    if (!tasks.length) return reply('当前没有未完成的待办。');
-    const lines = tasks.map((t) => '• ' + t.title + (t.dueAt ? '（截止 ' + time(t.dueAt) + '）' : ''));
-    if (all.length > tasks.length) lines.push('仅显示前八项。');
+    if (!all.length) return reply('当前没有未完成的待办。');
+    const lines = [];
+    for (const item of all.slice(0, 8)) {
+      const timing = scheduleLabel(item.dueAt, item.remindAt);
+      const line = '• ' + item.title + (timing ? '\n  ' + timing : '');
+      if (lines.join('\n').length + line.length > 1370) break;
+      lines.push(line);
+    }
+    if (all.length > lines.length) lines.push('仅显示前 ' + lines.length + ' 项。');
     return reply(lines.join('\n'));
   }
   const match = text.match(/^\/remind\s+([1-9]\d{0,2})\s+(.{1,120})$/iu);
