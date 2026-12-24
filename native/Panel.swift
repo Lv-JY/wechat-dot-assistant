@@ -3,7 +3,7 @@ import ApplicationServices
 import Combine
 import SwiftUI
 
-private typealias Fields = [String: Any]
+typealias Fields = [String: Any]
 private let green = Color(red: 0.08, green: 0.48, blue: 0.36)
 private let amber = Color(red: 0.75, green: 0.41, blue: 0.05)
 private let root = FileManager.default.homeDirectoryForCurrentUser
@@ -11,7 +11,7 @@ private let root = FileManager.default.homeDirectoryForCurrentUser
 private let resources = Bundle.main.resourceURL!
 private let serviceDir = resources.appendingPathComponent("service")
 
-private struct Snapshot {
+struct Snapshot {
   var values: Fields = [:]
   var reader: Fields { values["reader"] as? Fields ?? [:] }
   var bot: Fields { values["bot"] as? Fields ?? [:] }
@@ -99,12 +99,14 @@ private struct Snapshot {
     if mode == "counts_only" { return "仅统计变化，微信预览不会写入待办或交给 Dot。" }
     return "只提醒你本人。快速连发可能合并，预览也可能包含自己发的消息。"
   }
+  #if !DOCS_CAPTURE
   static func read() -> Snapshot {
     guard let bytes = try? Data(contentsOf: root.appendingPathComponent("run/status.json")),
       let object = try? JSONSerialization.jsonObject(with: bytes) as? Fields
     else { return Snapshot() }
     return Snapshot(values: object)
   }
+  #endif
   func count(_ fields: Fields, _ key: String) -> Int { fields[key] as? Int ?? 0 }
 }
 
@@ -128,12 +130,19 @@ private struct Tile: View {
   }
 }
 
-@MainActor private final class LocalControl: ObservableObject {
+@MainActor final class LocalControl: ObservableObject {
+  #if DOCS_CAPTURE
+  @Published var data = Snapshot()
+  func refresh() {}
+  #else
   @Published var data = Snapshot.read()
+  func refresh() { data = Snapshot.read() }
+  #endif
   @Published var busy = false
   @Published var formOpen = false
   @Published var note = ""
-  func refresh() { data = Snapshot.read() }
+  @Published var options = false
+  @Published fileprivate var selected: Feature?
   func promptForAccessibility() {
     let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
     let granted = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
@@ -151,12 +160,20 @@ private struct Tile: View {
       }
     } catch { note = "读取说明失败，请检查本机安装。" }
   }
-  func run(_ action: String) {
-    guard !busy, ["start", "stop", "restart", "sample", "pair", "setup"].contains(action) else {
+  func run(_ action: String, setting: String? = nil) {
+    guard !busy else { return }
+    if let value = setting {
+      guard data.active, (action == "scope" && ["counts-only", "all-filtered"].contains(value))
+        || (["chat", "projects", "dot-sync"].contains(action) && ["on", "off"].contains(value))
+      else { return }
+    } else if !["start", "stop", "restart", "sample", "pair", "setup"].contains(action) {
       return
     }
-    guard let info = Bundle.main.object(forInfoDictionaryKey: "LocalNodePath") as? String,
-      FileManager.default.isExecutableFile(atPath: info)
+    let bundled = Bundle.main.object(forInfoDictionaryKey: "BundledNode") as? Bool == true
+    let info = bundled
+      ? Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/node").path
+      : Bundle.main.object(forInfoDictionaryKey: "LocalNodePath") as? String
+    guard let info, FileManager.default.isExecutableFile(atPath: info)
     else {
       note = "找不到 Node.js，请重新运行本机安装命令。"
       return
@@ -177,7 +194,10 @@ private struct Tile: View {
     let form = action == "pair" || action == "setup"
     let pipe = Pipe()
     p.standardOutput = pipe
-    if form {
+    if let setting {
+      p.arguments = ["scripts/" + action + ".mjs", setting]
+      p.standardOutput = FileHandle.nullDevice
+    } else if form {
       p.arguments = action == "pair" ? ["scripts/pair.mjs"] : ["scripts/configure.mjs", "--rotate"]
       pipe.fileHandleForReading.readabilityHandler = { handle in
         let bytes = handle.availableData
@@ -202,6 +222,13 @@ private struct Tile: View {
       DispatchQueue.main.async { [weak self] in
         if form { self?.formOpen = false } else { self?.busy = false }
         self?.refresh()
+        if code == 0 && setting != nil {
+          if action == "scope" {
+            self?.run("restart")
+          } else {
+            self?.note = action == "dot-sync" ? "已保存，请在 ChatGPT 刷新插件工具。" : "已保存，状态将在几秒后更新。"
+          }
+        }
         self?.note =
           code != 0
           ? "操作未完成，请查看本机运行说明。"
@@ -235,8 +262,111 @@ private struct Metric: View {
   }
 }
 
-private struct ControlPanel: View {
-  @StateObject var control = LocalControl()
+private struct Feature: Identifiable {
+  let id: String
+  let icon: String
+  let title: String
+  let detail: String
+  let enabled: Bool
+  let available: Bool
+  var action: String { enabled ? "关闭" : "开启" }
+  var value: String {
+    if id == "scope" { return enabled ? "counts-only" : "all-filtered" }
+    return enabled ? "off" : "on"
+  }
+  var confirmation: String {
+    if id == "scope" {
+      let choice = enabled
+        ? "改为只在本机计数。已采集的记录不受影响。"
+        : "所有可见会话中通过筛选的新预览及会话名将可供私人插件读取。筛选可能漏判。此操作替换原先的允许名单，保留额外排除名单。仅在你有权分享这些信息时开启。"
+      return choice + "保存后将重启服务，期间可能漏掉新预览。"
+    }
+    if enabled {
+      return (id == "chat" ? "同时停用项目查询。未答的连续对话将失效。" : "") + "已发送的内容无法撤回。"
+    }
+    return detail
+  }
+}
+
+struct FeatureSettings: View {
+  @ObservedObject var control: LocalControl
+  @Environment(\.dismiss) private var dismiss
+  private var features: [Feature] {
+    let d = control.data
+    let chat = d.chat["enabled"] as? Bool == true
+    let paired = d.online || chat || d.notices["enabled"] as? Bool == true
+    return [
+      Feature(
+        id: "chat", icon: "bubble.left.and.bubble.right", title: "本人连续对话",
+        detail: "新提问可附带近一天同话题的 8 轮微信问答。开启后将连续对话说明发给 Dot。",
+        enabled: chat, available: paired),
+      Feature(
+        id: "dot-sync", icon: "bell.badge", title: "Dot 主动通知",
+        detail: "只向本人微信同步提醒、进展和结果。请刷新插件工具并给 Dot 发送主动同步说明。",
+        enabled: d.notices["enabled"] as? Bool == true, available: paired),
+      Feature(
+        id: "projects", icon: "folder", title: "Codex 项目查询",
+        detail: "需先开启连续对话。本人明确发文字询问时，提供可见的活跃项目名和状态。",
+        enabled: d.values["projectLookup"] as? Bool == true, available: chat),
+      Feature(
+        id: "scope", icon: "sidebar.left", title: "微信会话预览",
+        detail: d.mode == "allowlist" ? "只采集指定会话。关闭后仅在本机计数。" :
+          "默认仅在本机计数。开启后，Dot 可读取通过筛选的可见会话名和新预览。",
+        enabled: d.mode == "allowlist" || d.mode == "all_filtered", available: true),
+    ]
+  }
+  var body: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      Text("功能设置").font(.system(size: 22, weight: .semibold))
+      Text("聊天与提醒只发给配对本人。你可以随时关闭这些功能。")
+        .font(.callout).foregroundStyle(.secondary)
+      VStack(spacing: 0) {
+        ForEach(features) { f in
+          if f.id != "chat" { Divider() }
+          HStack(alignment: .center, spacing: 14) {
+            Image(systemName: f.icon).font(.system(size: 18))
+              .foregroundStyle(f.enabled ? green : .secondary)
+              .frame(width: 36, height: 36)
+              .background(green.opacity(f.enabled ? 0.11 : 0.04), in: RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 5) {
+              HStack(spacing: 8) {
+                Text(f.title).fontWeight(.semibold)
+                Text(f.enabled ? "已开启" : "未开启").font(.caption)
+                  .foregroundStyle(f.enabled ? green : .secondary)
+              }
+              Text(f.detail).font(.system(size: 12)).lineSpacing(2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Button(f.action) { control.selected = f }
+              .accessibilityLabel(f.action + f.title)
+              .disabled(control.busy || !control.data.active || (!f.available && !f.enabled))
+          }.padding(.vertical, 14)
+        }
+      }.padding(.horizontal, 16)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 13))
+      HStack(spacing: 12) {
+        Text(control.note.isEmpty ? "先配对微信。各项 Dot 说明在主面板的“更多操作”里。" : control.note)
+          .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
+        Spacer()
+        Button("完成") { dismiss() }.keyboardShortcut(.defaultAction).disabled(control.busy)
+      }
+    }.padding(24).frame(width: 552)
+      .alert(item: $control.selected) { item in
+        Alert(
+          title: Text(item.action + item.title + "？"), message: Text(item.confirmation),
+          primaryButton: .default(Text(item.id == "scope" ? "保存并重启" : item.action)) {
+            control.run(item.id, setting: item.value)
+          }, secondaryButton: .cancel(Text("取消")))
+      }
+  }
+}
+
+struct ControlPanel: View {
+  @StateObject var control: LocalControl
+  @MainActor init(control: LocalControl? = nil) {
+    _control = StateObject(wrappedValue: control ?? LocalControl())
+  }
   let timer = Timer.publish(every: 4, on: .main, in: .common).autoconnect()
   var body: some View {
     let d = control.data
@@ -257,6 +387,8 @@ private struct ControlPanel: View {
             Text("本机服务  /  本人私聊").font(.caption).foregroundStyle(.secondary)
           }
           Spacer()
+          Button("功能设置") { control.options = true }
+            .controlSize(.large).disabled(!d.active || control.busy)
           Button(d.active ? "停止服务" : "启动服务") { control.run(d.active ? "stop" : "start") }
             .controlSize(.large).disabled(control.busy)
         }
@@ -382,9 +514,11 @@ private struct ControlPanel: View {
       }.padding(.horizontal, 26).padding(.vertical, 20)
     }.frame(minWidth: 570, minHeight: 585)
       .onReceive(timer) { _ in control.refresh() }
+      .sheet(isPresented: $control.options) { FeatureSettings(control: control) }
   }
 }
 
+#if !DOCS_CAPTURE
 @main
 struct PanelApp: App {
   @NSApplicationDelegateAdaptor(PanelDelegate.self) var delegate
@@ -398,3 +532,4 @@ struct PanelApp: App {
 final class PanelDelegate: NSObject, NSApplicationDelegate {
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
+#endif

@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { category } from './privacy.mjs';
 
 const base = 'https://ilinkai.weixin.qq.com';
-const baseInfo = { channel_version: '3.0.0/wechat-dot-assistant', bot_agent: 'WeChatDot/0.3.1' };
+const baseInfo = { channel_version: '3.0.0/wechat-dot-assistant', bot_agent: 'WeChatDot/1.0.0' };
 function trustedBase(input) {
   const url = new URL(input || base);
   if (

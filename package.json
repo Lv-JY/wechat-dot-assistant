@@ -1,7 +1,7 @@
 {
   "name": "wechat-dot-assistant",
-  "version": "0.3.1",
-  "description": "A read-only WeChat sidebar listener and private, owner-only Dot inbox for macOS.",
+  "version": "1.0.0",
+  "description": "Read-only WeChat previews, owner-only ClawBot chat and private Dot reminders for macOS.",
   "license": "MIT",
   "type": "module",
   "private": true,
@@ -26,6 +26,12 @@
     "restart": "node scripts/control.mjs restart",
     "sample": "node scripts/control.mjs sample",
     "install-app": "bash scripts/install.sh",
-    "verify": "npm test && npm run build"
+    "verify": "npm test && npm run build",
+    "package": "bash scripts/package.sh",
+    "test:install": "bash scripts/test-install.sh"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lv-JY/wechat-dot-assistant.git"
   }
 }

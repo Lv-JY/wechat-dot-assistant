@@ -1,0 +1,45 @@
+#!/bin/bash
+# Internal builder. Both source installs and release archives use the same app layout.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+app="${1:?expected an empty app destination}"
+out="${2:?expected a build directory}"
+runtime="${3:-}"
+if [[ -e "$app" || -L "$app" ]]; then echo "Destination must be new." >&2; exit 1; fi
+svc="$app/Contents/Resources/service"
+mkdir -p "$app/Contents/MacOS" "$svc"/{src,scripts,.build,docs}
+install -m 700 "$out/WechatDotPanel" "$app/Contents/MacOS/WechatDotPanel"
+install -m 600 "$out/Panel.icns" "$app/Contents/Resources/Panel.icns"
+install -m 700 "$out"/{wechat-ax,local-qr,codex-projects} "$svc/.build/"
+install -m 600 src/{commands,conversation,events,home,ilink,main,mcp,network,notices,observer,privacy,projects,schedule,service,store,tunnel}.mjs "$svc/src/"
+install -m 600 scripts/{chat,configure,control,dot-sync,pair,projects,scope,soak,status}.mjs "$svc/scripts/"
+install -m 700 scripts/wxd "$svc/wxd"
+install -m 600 docs/{dot-instructions,dot-sync,dot-chat,mac}.txt "$svc/docs/"
+install -m 600 package.json LICENSE SECURITY.md "$svc/"
+plist="$app/Contents/Info.plist"
+plutil -create xml1 "$plist"
+field() { plutil -insert "$1" -string "$2" "$plist"; }
+field CFBundleIdentifier org.wechatdot.local.panel
+field CFBundleName 微信待办助手
+field CFBundleDisplayName 微信待办助手
+field CFBundleExecutable WechatDotPanel
+field CFBundleIconFile Panel
+field CFBundleShortVersionString "$(node -p 'require("./package.json").version')"
+field CFBundleVersion 1
+field CFBundlePackageType APPL
+field LSMinimumSystemVersion 13.5
+field WeChatDotArchitecture "$(lipo -archs "$out/WechatDotPanel")"
+field NSAccessibilityUsageDescription '只读微信会话列表的可见预览。可单独启用本人按需查询 Codex 侧栏的活跃项目名。'
+if [[ -n "$runtime" ]]; then
+  mkdir -p "$app/Contents/Helpers" "$app/Contents/Resources/Node"
+  install -m 700 "$runtime/bin/node" "$app/Contents/Helpers/node"
+  install -m 600 "$runtime"/{LICENSE,README.md} "$app/Contents/Resources/Node/"
+  plutil -insert BundledNode -bool YES "$plist"
+  codesign --verify --strict "$app/Contents/Helpers/node" || codesign --sign - --force "$app/Contents/Helpers/node"
+else
+  field LocalNodePath "$(node -p 'process.execPath')"
+fi
+plutil -lint "$plist" >/dev/null
+codesign --force --sign - "$app"
+codesign --verify --deep --strict "$app"

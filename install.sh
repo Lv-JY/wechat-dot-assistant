@@ -1,0 +1,122 @@
+#!/bin/bash
+# The release copy has the two exact archive checksums baked in by scripts/package.sh.
+# This script never requests sudo or changes macOS security settings.
+set -euo pipefail
+umask 077
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+version='1.0.0'
+sha_arm64=''
+sha_x64=''
+repo='Lv-JY/wechat-dot-assistant'
+base="https://github.com/$repo/releases/download/v$version"
+name="微信待办助手.app"
+identifier="org.wechatdot.local.panel"
+launch=yes
+source_app=''
+archive=''
+stage=''
+download=''
+die() { printf '%s\n' "$*" >&2; exit 1; }
+fetch() {
+  curl --proto '=https' --proto-redir '=https' --tlsv1.2 --connect-timeout 20 \
+    --max-time 900 --retry 3 --fail --show-error --location --silent "$1" --output "$2"
+}
+read_field() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
+cleanup() {
+  if [[ -n "$stage" && -d "$stage" ]]; then
+    if [[ -d "$stage/old.app" ]]; then
+      if [[ ! -e "$dest" && ! -L "$dest" ]]; then
+        mv "$stage/old.app" "$dest" || true
+      fi
+      if [[ -d "$stage/old.app" ]]; then
+        echo "Previous app retained at $stage/old.app" >&2
+      fi
+    fi
+    if [[ ! -e "$stage/old.app" ]]; then rm -rf -- "$stage"; fi
+  fi
+  if [[ -n "$download" && -d "$download" ]]; then rm -rf -- "$download"; fi
+}
+check_app() {
+  local app="$1"
+  [[ -d "$app" && ! -L "$app" && "$(read_field "$app" CFBundleIdentifier)" == "$identifier" ]] ||
+    die '无法识别此应用。Unexpected app identifier.'
+  [[ "$(read_field "$app" CFBundleShortVersionString)" == "$version" ]] ||
+    die '安装包版本不一致。Version mismatch.'
+  [[ "$(read_field "$app" WeChatDotArchitecture)" == "$arch" ]] ||
+    die '请下载适合这台 Mac 的版本。Wrong CPU architecture.'
+  [[ -x "$app/Contents/MacOS/WechatDotPanel" && -x "$app/Contents/Resources/service/wxd" ]] ||
+    die '安装包不完整。Incomplete app.'
+  codesign --verify --deep --strict "$app" || die '应用签名校验失败。App verification failed.'
+}
+get_archive() {
+  download="$(mktemp -d "${TMPDIR:-/tmp}/wxd-download.XXXXXXXX")"
+  local file="wechat-dot-assistant-$version-macos-$cpu.zip"
+  if [[ -z "$expected" ]]; then
+    fetch "$base/SHA256SUMS" "$download/SHA256SUMS"
+    expected="$(awk -v file="$file" '$2==file{print $1}' "$download/SHA256SUMS")"
+  fi
+  [[ "$expected" =~ ^[a-f0-9]{64}$ ]] || die '缺少校验信息。Missing checksum.'
+  if [[ -z "$archive" ]]; then
+    archive="$download/$file"
+    printf '下载中 / Downloading %s\n' "$file"
+    fetch "$base/$file" "$archive"
+  fi
+  [[ -f "$archive" && ! -L "$archive" ]] || die '没有找到安装包。Archive not found.'
+  local actual
+  actual="$(shasum -a 256 < "$archive" | awk '{print $1}')"
+  [[ "$actual" == "$expected" ]] || die '校验失败，已取消安装。SHA-256 mismatch.'
+  ditto -x -k "$archive" "$download/unpacked"
+  source_app="$download/unpacked/wechat-dot-assistant-$version/$name"
+}
+main() {
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --no-open) launch=no ;;
+      --archive) archive="${2:?expected a release ZIP}"; shift ;;
+      --bundle) source_app="${2:?expected a built app}"; shift ;;
+      -h|--help) echo 'Usage: bash install.sh [--no-open] [--archive ZIP | --bundle APP]'; return ;;
+      *) die "Unknown option: $1" ;;
+    esac
+    shift
+  done
+  if [[ "${0##*/}" == Install.command ]]; then
+    source_app="$(cd "$(dirname "$0")" && pwd)/$name"
+  fi
+  [[ -z "$archive" || -z "$source_app" ]] || die 'Choose one installation source.'
+  [[ "$(uname -s)" == Darwin ]] || die '需要 macOS。This installer requires macOS.'
+  [[ $EUID -ne 0 && "${HOME:-}" == /* && "$HOME" != / && -d "$HOME" ]] ||
+    die '请以普通用户身份安装。Run as your normal user, without sudo.'
+  [[ -z "${WECHAT_DOT_HOME:-}" ]] || die 'Unset WECHAT_DOT_HOME before installation.'
+  local os major minor
+  os="$(sw_vers -productVersion)"
+  major="${os%%.*}"
+  minor="${os#*.}"
+  minor="${minor%%.*}"
+  (( major > 13 || (major == 13 && minor >= 5) )) || die '需要 macOS 13.5 或更新版本。Requires macOS 13.5 or later.'
+  arch="$(uname -m)"
+  if [[ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" == 1 ]]; then arch=arm64; fi
+  case "$arch" in
+    arm64) cpu=arm64; expected="$sha_arm64" ;;
+    x86_64) cpu=x64; expected="$sha_x64" ;;
+    *) die 'Unsupported Mac architecture.' ;;
+  esac
+  dest="$HOME/Applications/$name"
+  if [[ -L "$dest" || ( -e "$dest" && "$(read_field "$dest" CFBundleIdentifier)" != "$identifier" ) ]]; then
+    die '同名应用已存在，未覆盖。Another app already uses this filename.'
+  fi
+  trap cleanup EXIT
+  trap 'exit 130' INT TERM HUP
+  if [[ -z "$source_app" ]]; then get_archive; fi
+  check_app "$source_app"
+  mkdir -p "$HOME/Applications"
+  stage="$(mktemp -d "$HOME/Applications/.wechat-dot.XXXXXXXX")"
+  ditto "$source_app" "$stage/$name"
+  check_app "$stage/$name"
+  if [[ -e "$dest" ]]; then mv "$dest" "$stage/old.app"; fi
+  mv "$stage/$name" "$dest"
+  if [[ -d "$stage/old.app" ]]; then rm -rf -- "$stage/old.app"; fi
+  echo "已安装 / Installed v$version ($cpu) → ~/Applications/$name"
+  echo '请在面板启动服务。升级后请重启服务。Start or restart the service in the panel.'
+  if [[ "$launch" == yes ]]; then open "$dest"; fi
+}
+main "$@"

@@ -38,8 +38,55 @@ jobs:
       - name: Build Swift tools and control panel
         if: runner.os == 'macOS'
         run: npm run build
+      - name: Exercise the source install without launching the app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          home="$(mktemp -d "$RUNNER_TEMP/source-home.XXXXXXXX")"
+          env -u WECHAT_DOT_HOME HOME="$home" bash scripts/install.sh
+          codesign --verify --deep --strict "$home/Applications/微信待办助手.app"
+          test ! -e "$home/Library/Application Support/WeChatDot"
+      - name: Package and test the release on Apple silicon
+        if: runner.os == 'macOS'
+        run: |
+          bash scripts/package.sh
+          bash scripts/test-install.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'macOS'
+        with:
+          name: macos-packages
+          path: |
+            dist/v*/install.sh
+            dist/v*/SHA256SUMS
+            dist/v*/wechat-dot-assistant-*-macos-*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
       - name: Check isolation
         shell: bash
         run: |
           test ! -e "$WECHAT_DOT_HOME"
           git diff --exit-code
+
+  intel:
+    name: Test the packaged app on Intel
+    needs: verify
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-packages
+          path: dist
+      - name: Verify checksums, install and upgrade in a temporary home
+        run: |
+          test "$(uname -m)" = x86_64
+          bash scripts/test-install.sh

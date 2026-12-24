@@ -1,0 +1,21 @@
+#!/bin/bash
+# Installed copy of the CLI. No npm installation or shell profile changes required.
+set -euo pipefail
+cd "$(dirname "$0")"
+if [[ -x ../../Helpers/node ]]; then
+  runtime="../../Helpers/node"
+else
+  runtime="$(plutil -extract LocalNodePath raw -o - ../../Info.plist)"
+fi
+cmd="${1:-status}"
+if [[ $# -gt 0 ]]; then shift; fi
+case "$cmd" in
+  up) set -- start "$@"; cmd=control ;;
+  down) set -- stop "$@"; cmd=control ;;
+  restart|sample) set -- "$cmd" "$@"; cmd=control ;;
+  setup) cmd=configure ;;
+  check) exec .build/wechat-ax --check ;;
+  status|scope|chat|projects|dot-sync|pair|soak) ;;
+  *) echo "Usage: wxd status|up|down|restart|pair|setup|sample|check|soak|scope|chat|projects|dot-sync" >&2; exit 64 ;;
+esac
+exec "$runtime" "scripts/$cmd.mjs" "$@"

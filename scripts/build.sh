@@ -2,12 +2,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
-mkdir -p .build
-swiftc -O native/Reader.swift -o .build/wechat-ax
-swiftc -O native/ProjectStatus.swift -o .build/codex-projects
-
-swiftc -O native/QR.swift -o .build/local-qr
-swiftc -parse-as-library -O native/Panel.swift -o .build/WechatDotPanel
-mkdir -p .build/Panel.iconset
-swift native/Icon.swift .build/Panel.iconset
-iconutil -c icns .build/Panel.iconset -o .build/Panel.icns
+arch="${1:-$(uname -m)}"
+out="${2:-.build}"
+case "$arch" in arm64|x86_64) ;; *) echo "Unsupported CPU: $arch" >&2; exit 1 ;; esac
+mkdir -p "$out/Panel.iconset"
+compile() {
+  swiftc -target "$arch-apple-macosx13.0" -O "$@"
+}
+compile native/Reader.swift -o "$out/wechat-ax"
+compile native/ProjectStatus.swift -o "$out/codex-projects"
+compile native/QR.swift -o "$out/local-qr"
+compile -parse-as-library native/Panel.swift -o "$out/WechatDotPanel"
+swift native/Icon.swift "$out/Panel.iconset"
+iconutil -c icns "$out/Panel.iconset" -o "$out/Panel.icns"
