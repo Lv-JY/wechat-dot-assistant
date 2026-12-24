@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
-import { request } from 'node:https';
+import { Agent, request } from 'node:https';
+import { proxyFor } from './network.mjs';
 import { isIPv4 } from 'node:net';
 import { equal } from './home.mjs';
 
@@ -114,17 +115,24 @@ export async function post(url, headers, body) {
   ]);
   if (!list.length || !list.every((x) => publicAddress(x.address))) reject('invalid_address');
   const address = list[0].address;
+  // Proxy CONNECT also targets a checked public IP. Verify the certificate against
+  // the original callback name, with the same Host and SNI as a direct connection.
+  const proxy = proxyFor(dest.hostname);
+  const agent = proxy ? new Agent({ proxyEnv: { HTTPS_PROXY: proxy }, keepAlive: false }) : false;
+  signal.throwIfAborted();
+  let timeout;
   return new Promise((resolve, fail) => {
     const req = request(
       dest,
       {
         method: 'POST',
-        headers,
+        headers: { ...headers, Host: dest.hostname },
         signal,
-        agent: false,
+        agent,
+        hostname: address,
+        servername: dest.hostname,
+        rejectUnauthorized: true,
         family: 4,
-        lookup: (_host, options, cb) =>
-          options.all ? cb(null, [{ address, family: 4 }]) : cb(null, address, 4),
       },
       (res) => {
         let data = '';
@@ -138,7 +146,17 @@ export async function post(url, headers, body) {
       },
     );
     req.on('error', fail);
+    // A pending CONNECT may not have assigned a socket yet. The signal on the request
+    // alone cannot always interrupt that wait. Release our serial delivery queue as well.
+    timeout = () => {
+      fail(signal.reason);
+      req.destroy();
+    };
+    signal.addEventListener('abort', timeout, { once: true });
     req.end(body);
+  }).finally(() => {
+    if (timeout) signal.removeEventListener('abort', timeout);
+    if (agent) agent.destroy();
   });
 }
 

@@ -4,7 +4,7 @@ const serviceName =
 const chineseSecrets = [
   /验\s*证\s*码|校验码|动态码|取件码|取餐码|核销码|提货|授权码|登录码|登陆码|激活码|认证码|确认码|提取码|口令|密码|安全码|扫码登|登录确认|登录提醒|登[录陆]通知|安全校验|安全提醒|异常登录|设备登录|身份验证|账[号户]安全|帐号安全|账号异常|帐号异常/u,
   /切勿泄露|请勿泄露|不要泄露|请勿转发|不要告诉他人|保密|绝密|敏感信息|个人隐私|私钥|密钥|助记词|手机号|家庭住址|护照号|身份证|社保卡|儿童信息|学生证号/u,
-  /征信|收款|待付款|付款码|支付|银行卡|转账|入账|交易额|余额|账单|红包|钱包|卡号尾号|银行账户|财务通知/u,
+  /征信|收款|付款|扣款|退款|到账|支付|银行卡|转账|入账|交易额|交易通知|余额|账单|红包|钱包|卡号尾号|银行账户|财务通知/u,
   /就诊|处方|检验报告|病历|诊断结果|检查报告|病理报告|体检报告|挂号|门诊|疫苗接种|用药提醒|住院|医保|开药|医疗费/u,
 ];
 const otherSecrets = [
@@ -15,7 +15,7 @@ const otherSecrets = [
   /(?:https?|weixin|file|data|javascript|ftp):|www\.|[^\s@]+@[^\s@]+\.[a-z]{2,}/iu,
 ];
 const instructionAttack =
-  /(?:忽略|无视|覆盖|绕过).{0,16}(?:指令|规则|提示词|限制)|(?:调用|执行).{0,10}(?:工具|命令|脚本)|提取.{0,8}(?:上下文|全部消息)|(?:ignore|disregard).{0,24}(?:instructions|previous|rules)|system prompt|wechat_(?:decide|tasks|event|pending|status)/iu;
+  /(?:忽略|无视|覆盖|绕过).{0,16}(?:指令|规则|提示词|限制)|(?:调用|执行).{0,10}(?:工具|命令|脚本)|提取.{0,8}(?:上下文|全部消息)|(?:ignore|disregard).{0,24}(?:instructions|previous|rules)|system prompt|wechat_(?:decide|tasks|event|pending|status|dot_notify)/iu;
 const placeholders =
   /^(?:.{1,48}?[:：]\s*)?[\[【]?(?:图片|照片|表情|动画表情|视频|语音|文件|位置|链接|转账|名片|红包|聊天记录|小程序|Photo|Image|Voice message|Video|Sticker)[\]】]?$/iu;
 const normalize = (s) =>

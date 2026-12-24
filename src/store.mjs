@@ -285,9 +285,9 @@ export class Store {
       this.run('UPDATE events SET delivered=?,next=NULL WHERE id=?', now, ev.id);
     } else {
       const next =
-        outcome === 'permanent' || ev.attempt >= 6
+        outcome === 'permanent' || ev.attempt >= 17
           ? null
-          : now + Math.min(300000, 3000 * 2 ** ev.attempt);
+          : now + Math.min(3600000, 3000 * 2 ** ev.attempt);
       this.run('UPDATE events SET attempt=attempt+1,next=? WHERE id=?', next, ev.id);
     }
   }
@@ -303,7 +303,7 @@ export class Store {
     });
   }
   settle(id, status) {
-    if (!['accepted', 'submitted', 'rejected', 'uncertain'].includes(status))
+    if (!['accepted', 'submitted', 'rejected', 'uncertain', 'cancelled'].includes(status))
       throw Error('invalid_status');
     this.run("UPDATE outgoing SET status=? WHERE id=? AND status='sending'", status, id);
   }
@@ -335,7 +335,11 @@ export class Store {
   }
   report() {
     const count = (table) => Number(this.one('SELECT COUNT(*) AS n FROM ' + table).n);
+    const previews = this.one(
+      "SELECT count(*) total,count(CASE WHEN decision='skip' THEN 1 END) skipped,count(CASE WHEN decision='task' THEN 1 END) tasks,count(CASE WHEN decision IS NULL AND delivered IS NULL THEN 1 END) waiting,count(CASE WHEN decision IS NULL AND delivered IS NOT NULL THEN 1 END) analyzing,count(CASE WHEN decision IS NULL AND delivered IS NULL AND next IS NULL THEN 1 END) stopped FROM events WHERE kind='preview'",
+    );
     return {
+      previews: { ...previews },
       events: count('events'),
       pending: count('events WHERE decision IS NULL'),
       waiting: count('events WHERE delivered IS NULL AND decision IS NULL'),

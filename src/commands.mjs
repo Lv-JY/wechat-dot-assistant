@@ -2,10 +2,63 @@
 // The sidebar never calls this function. Other text stays pending for the connected Dot.
 import { scheduleLabel } from './schedule.mjs';
 
-export function ownerCommand(db, id, text, created, now = Date.now()) {
+const shortCount = (n) => (n > 999 ? '999+' : n);
+export function ownerCommand(db, id, text, created, now = Date.now(), channels = () => ({})) {
   const reply = (message) => db.decide({ id, action: 'reply', reply: message }, now);
   const active = (db.get('sub')?.expires || 0) > now;
-  if (/^\/(?:ping|status|help)$/iu.test(text)) {
+  if (/^\/(?:ping|status)$/iu.test(text)) {
+    const state = channels();
+    const { activeTasks, previews: p } = db.report();
+    const reader =
+      {
+        ok: '会话栏可读',
+        counts_only: '仅计数',
+        no_window: '请打开 Mac 微信主窗口',
+        screen_locked: 'Mac 已锁屏',
+        wechat_offline: '请登录 Mac 微信',
+        permission_required: '请核实辅助功能权限',
+      }[state.reader] || '请检查 Mac 微信列表';
+    const cloud = !active
+      ? 'Dot 未订阅'
+      : state.tunnel !== 'ready'
+        ? '云端连接未就绪'
+        : p.stopped
+          ? '部分预览已暂停投递'
+          : p.waiting && /^(network_error|http_[345])/.test(state.delivery)
+            ? '云端投递重试中'
+            : 'Dot 已连接';
+    const lines = [
+      '私聊连接正常。' + reader + '，' + cloud + '。',
+      '当前有 ' + shortCount(activeTasks) + ' 项待办。',
+    ];
+    if (/^\/status$/iu.test(text)) {
+      lines.push(
+        '近 24 小时的预览（含测试）',
+        '无需提醒 ' +
+          shortCount(p.skipped) +
+          '，提取事项 ' +
+          shortCount(p.tasks) +
+          '，待送达 ' +
+          shortCount(p.waiting) +
+          '，待分析 ' +
+          shortCount(p.analyzing) +
+          '。',
+      );
+      if (state.dotSync?.enabled) {
+        const sync = state.dotSync;
+        lines.push(
+          'Dot 主动通知入口已开，收到 ' +
+            shortCount(sync.total) +
+            ' 条，排队 ' +
+            shortCount(sync.queued) +
+            ' 条。',
+        );
+      }
+      if (p.stopped) lines.push('可在 Dot 中要求补查未处理的微信事件。');
+    } else lines.push('/status 详情 · /list 待办 · /help 用法');
+    return reply(lines.join('\n'));
+  }
+  if (/^\/help$/iu.test(text)) {
     const n = db.report().activeTasks;
     return reply(
       '私聊连接正常。Dot 订阅' +
@@ -13,7 +66,7 @@ export function ownerCommand(db, id, text, created, now = Date.now()) {
         '，当前有 ' +
         n +
         ' 项待办。' +
-        '\n/list 查看待办\n/remind 10 取快递\n/done 取快递\n' +
+        '\n/status 查看连接和待分析数量\n/list 查看待办\n/remind 10 取快递\n/done 取快递\n' +
         (active ? '也可以直接用中文询问。' : '自然语言分析需先在 Dot 里订阅。'),
     );
   }

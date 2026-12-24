@@ -11,6 +11,7 @@ import { Mcp } from './mcp.mjs';
 import { Store } from './store.mjs';
 import { Weixin } from './ilink.mjs';
 import { Tunnel } from './tunnel.mjs';
+import { noticeState } from './notices.mjs';
 
 export function lock(home) {
   const path = join(home.run, 'service.pid');
@@ -59,7 +60,7 @@ export class Service {
     );
     this.db = new Store(home);
     this.events = new Events(this.db);
-    this.bot = new Weixin(home, this.db);
+    this.bot = this.createBot();
     this.tunnel = new Tunnel(home);
     this.mcp = new Mcp({ db: this.db, events: this.events, status: () => this.status() });
     this.count = { badFrames: 0, restarts: 0, storageErrors: 0, networkErrors: 0 };
@@ -67,6 +68,14 @@ export class Service {
     this.stopped = false;
     this.active = new Set();
     this.loops = [];
+  }
+  createBot() {
+    return new Weixin(this.home, this.db, undefined, () => ({
+      reader: this.config.enabled ? this.obs.metrics.lastState : 'counts_only',
+      tunnel: this.tunnel.state,
+      delivery: this.events.last,
+      dotSync: noticeState(this.db),
+    }));
   }
   status() {
     return {
@@ -86,6 +95,7 @@ export class Service {
         lastSampleAt: this.lastSample ? new Date(this.lastSample).toISOString() : null,
       },
       tunnel: this.tunnel.state,
+      dotSync: noticeState(this.db),
       bot: {
         state: this.bot.state,
         received: this.bot.received,
@@ -171,7 +181,7 @@ export class Service {
     this.loops.push(
       setInterval(() => {
         if (!this.bot.credential && existsSync(join(this.home.root, 'ilink.enc'))) {
-          this.bot = new Weixin(this.home, this.db);
+          this.bot = this.createBot();
           this.track(this.bot.run());
         }
         if (this.tunnel.state === 'ready') this.track(this.events.flush());

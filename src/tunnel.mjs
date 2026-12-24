@@ -2,6 +2,23 @@ import { spawn } from 'node:child_process';
 import { readFileSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { proxyFor } from './network.mjs';
+
+// /readyz can stay green for hours after control-plane polling starts failing.
+export function healthState(health, now = Date.now()) {
+  const control = health?.components?.['control-plane'];
+  if (!control?.details) return 'unverified';
+  const d = control.details;
+  if (control.status === 'degraded' || d.consecutive_failures > 0) {
+    if (d.http_status === 401) return 'auth_error';
+    if (d.http_status === 403) return 'access_error';
+    return 'degraded';
+  }
+  if (!health.live || !health.ready || !d.last_success) return 'connecting';
+  const age = now - Date.parse(d.last_success);
+  if (!Number.isFinite(age) || age < -5000 || age > 90000) return 'stale';
+  return control.status === 'ok' ? 'ready' : 'degraded';
+}
 
 export class Tunnel {
   constructor(home) {
@@ -22,6 +39,8 @@ export class Tunnel {
       return;
     }
     const args = ['run', '--health.listen-addr', '127.0.0.1:0', '--health.url-file', this.healthFile];
+    this.proxy = proxyFor('api.openai.com');
+    if (this.proxy) args.push('--control-plane.http-proxy', this.proxy);
     if (endpoint) {
       args.push(
         '--mcp.server-url',
@@ -66,6 +85,11 @@ export class Tunnel {
         this.state = 'stopped';
         return;
       }
+      if (this.reroute) {
+        this.reroute = false;
+        this.start(endpoint, localToken);
+        return;
+      }
       if (!this.state.endsWith('_error')) this.state = 'disconnected';
       this.retry = setTimeout(
         () => this.start(endpoint, localToken),
@@ -75,16 +99,22 @@ export class Tunnel {
     });
   }
   async check() {
-    if (!this.proc) return this.state;
+    const p = this.proc;
+    if (!p || this.stopping || this.reroute) return this.state;
+    if (this.proxy !== proxyFor('api.openai.com')) {
+      this.state = 'connecting';
+      this.reroute = true;
+      p.kill('SIGTERM');
+      return this.state;
+    }
     try {
-      const url = new URL('/readyz', readFileSync(this.healthFile, 'utf8').trim());
+      const url = new URL('/health?details=true', readFileSync(this.healthFile, 'utf8').trim());
       if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1') throw Error('bad address');
       const response = await fetch(url, { signal: AbortSignal.timeout(1800), redirect: 'error' });
-      await response.body?.cancel();
-      if (response.ok) this.state = 'ready';
-      else if (this.state === 'ready') this.state = 'connecting';
+      const health = await response.json();
+      if (this.proc === p && !this.stopping && !this.reroute) this.state = healthState(health);
     } catch {
-      if (this.state === 'ready') this.state = 'disconnected';
+      if (this.proc === p && this.state === 'ready') this.state = 'disconnected';
     }
     return this.state;
   }

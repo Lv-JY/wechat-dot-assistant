@@ -16,6 +16,23 @@ private struct Snapshot {
   var reader: Fields { values["reader"] as? Fields ?? [:] }
   var bot: Fields { values["bot"] as? Fields ?? [:] }
   var out: Fields { values["out"] as? Fields ?? [:] }
+  var notices: Fields { values["dotSync"] as? Fields ?? [:] }
+  var previews: Fields { values["previews"] as? Fields ?? [:] }
+  var waiting: Int { count(previews, "waiting") }
+  var blocked: Int { count(previews, "stopped") }
+  var tunnelHint: String {
+    guard active else { return "未运行" }
+    switch values["tunnel"] as? String {
+    case "ready": return "云端已连接"
+    case "connecting": return "正在连接"
+    case "stale": return "云端长时间无响应"
+    case "access_error": return "云端拒绝连接"
+    case "auth_error": return "运行凭据需检查"
+    case "degraded", "disconnected": return "连接中断，正在重试"
+    case "unverified": return "无法核实云端状态"
+    default: return "未连接"
+    }
+  }
   var subscription: Fields { values["subscription"] as? Fields ?? [:] }
   var mode: String { values["mode"] as? String ?? "stopped" }
   var active: Bool {
@@ -37,6 +54,7 @@ private struct Snapshot {
     switch reader["lastState"] as? String {
     case "ok": return mode == "counts_only" ? "仅测试计数" : mode == "allowlist" ? "仅指定会话" : "已过滤可见会话"
     case "wechat_offline": return "先登录 Mac 微信"
+    case "no_window": return "请打开微信主窗口"
     case "screen_locked": return "解锁后自动恢复"
     case "permission_required": return "需辅助功能权限"
     case "multiple_instances": return "检测到多个微信"
@@ -59,6 +77,9 @@ private struct Snapshot {
     if locked { return "锁屏期间暂停采集" }
     if !reading { return "暂时读不到会话栏" }
     if mode == "counts_only" { return "正在做本机计数测试" }
+    if !connected { return "云端暂时不可用" }
+    if !canReply && online { return "需要刷新微信私聊" }
+    if blocked > 0 { return "有预览未能送达" }
     if ready { return "正在监听微信待办" }
     return "等待完成连接"
   }
@@ -66,12 +87,14 @@ private struct Snapshot {
     if !active { return "启动后以当前会话列表为基准，不补读聊天历史。" }
     if locked { return "解锁后会重新建立基准，锁屏期间的预览可能遗漏。" }
     if !reading { return readerHint + "。恢复后可再次检查采样计数。" }
-    if !connected { return "正在等待私有隧道就绪。若持续断开，请检查网络和运行密钥。" }
+    if !connected { return tunnelHint + "。已筛选的预览在本机保留最多 24 小时。请检查 Mac 网络和隧道状态。" }
     if !canReply {
-      if online { return "微信已配对。请在 ClawBot 私聊里发 /ping，建立本人回复通道。" }
+      if online { return "微信已配对。最近 24 小时没有可用的私聊，请给 ClawBot 发 /ping 恢复推送。" }
       return "确认本人微信机器人已配对，再在 ClawBot 私聊发送 /ping。"
     }
     if !subscribed { return "将下方的订阅说明粘贴到你自己的 Dot 聊天，再确认订阅。" }
+    if blocked > 0 { return "请在 Dot 中要求补查未处理的微信事件。过期的内容不会补读。" }
+    if waiting > 0 { return "有 \(waiting) 条预览正在等待投递。发 /status 可从本人微信查询。" }
     if mode == "counts_only" { return "仅统计变化，微信预览不会写入待办或交给 Dot。" }
     return "只提醒你本人。快速连发可能合并，预览也可能包含自己发的消息。"
   }
@@ -115,13 +138,16 @@ private struct Tile: View {
     let granted = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     note = granted ? "当前应用已获授权。请稍候，监听器会重试。" : "请在 macOS 辅助功能设置中核对此应用。你可以随时撤销授权。"
   }
-  func copyPrompt() {
+  func copyPrompt(sync: Bool = false) {
     do {
       let text = try String(
-        contentsOf: serviceDir.appendingPathComponent("docs/dot-instructions.txt"), encoding: .utf8)
+        contentsOf: serviceDir.appendingPathComponent(
+          sync ? "docs/dot-sync.txt" : "docs/dot-instructions.txt"), encoding: .utf8)
       let board = NSPasteboard.general
       board.clearContents()
-      if board.setString(text, forType: .string) { note = "订阅说明已复制，请粘贴到你自己的 Dot 聊天。" }
+      if board.setString(text, forType: .string) {
+        note = (sync ? "主动同步说明" : "订阅说明") + "已复制，请粘贴到你自己的 Dot 聊天。"
+      }
     } catch { note = "读取说明失败，请检查本机安装。" }
   }
   func run(_ action: String) {
@@ -250,13 +276,15 @@ private struct ControlPanel: View {
           GridRow {
             Tile(icon: "sidebar.left", name: "微信会话栏", hint: d.readerHint, good: d.reading)
             Tile(
-              icon: "lock.shield", name: "私有隧道", hint: d.connected ? "已连接" : "未连接",
+              icon: "lock.shield", name: "私有隧道", hint: d.tunnelHint,
               good: d.connected)
           }
           GridRow {
             Tile(
-              icon: "waveform.path.ecg", name: "Dot 事件订阅", hint: d.subscribed ? "正在接收事件" : "未生效",
-              good: d.subscribed)
+              icon: "waveform.path.ecg", name: "Dot 事件订阅",
+              hint: !d.subscribed
+                ? "未连接" : d.blocked > 0 ? "部分投递已暂停" : d.waiting > 0 ? "\(d.waiting) 条待投递" : "订阅有效",
+              good: d.subscribed && d.blocked == 0)
             Tile(
               icon: "bubble.left.and.bubble.right", name: "微信 ClawBot", hint: d.botHint,
               good: d.canReply)
@@ -281,6 +309,17 @@ private struct ControlPanel: View {
             }
             if unconfirmed > 0 { Text("待核实 \(unconfirmed)").foregroundStyle(amber) }
           }.font(.system(size: 12)).foregroundStyle(.secondary)
+          if d.notices["enabled"] as? Bool == true {
+            HStack {
+              Text("Dot 主动通知").fontWeight(.medium)
+              Spacer()
+              if d.count(d.notices, "total") > 0 {
+                Text("已收到 \(d.count(d.notices,"total")) 条 · 排队 \(d.count(d.notices,"queued")) 条")
+              } else {
+                Text("本机已开启，等待首次调用")
+              }
+            }.font(.system(size: 12)).foregroundStyle(.secondary)
+          }
           if d.count(d.out, "queued") > 0 {
             Text("本机队列共有 \(d.count(d.out,"queued")) 条，包括尚未到时的提醒。").font(.caption).foregroundStyle(
               .secondary)
@@ -293,6 +332,7 @@ private struct ControlPanel: View {
           }
           Button("复制 Dot 订阅说明") { control.copyPrompt() }.buttonStyle(.borderedProminent).tint(green)
           Menu("更多操作") {
+            Button("复制 Dot 主动同步说明") { control.copyPrompt(sync: true) }
             Button("插入一条模拟事件") { control.run("sample") }.disabled(!d.active)
             Button("重启服务") { control.run("restart") }.disabled(!d.active)
             Button("配置或更换隧道密钥…") { control.run("setup") }

@@ -1,4 +1,5 @@
 import { ownerCommand } from './commands.mjs';
+import { noticeScope } from './notices.mjs';
 // Personal text-only iLink channel. The recipient is fixed at QR pairing.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -135,7 +136,8 @@ export class Pairing {
 }
 
 export class Weixin {
-  constructor(home, store, request = api) {
+  constructor(home, store, request = api, channels = () => ({})) {
+    this.channels = channels;
     this.home = home;
     this.db = store;
     this.request = request;
@@ -236,7 +238,7 @@ export class Weixin {
     }
     this.received++;
     try {
-      ownerCommand(this.db, id, text, m.create_time_ms);
+      ownerCommand(this.db, id, text, m.create_time_ms, Date.now(), this.channels);
     } catch (e) {
       if (!['invalid_title', 'unsafe_output', 'invalid_date'].includes(e.message)) throw e;
       this.db.decide({ id, action: 'reply', reply: '这条请求不符合本地筛选规则，请去掉敏感内容再试。' });
@@ -291,6 +293,13 @@ export class Weixin {
     this.sending = true;
     try {
       const item = this.db.claim();
+      if (item?.id.startsWith('dot:')) {
+        const scope = noticeScope(this.home, this.credential);
+        if (!scope || scope !== noticeScope(this.home) || !item.id.startsWith(scope)) {
+          this.db.settle(item.id, 'cancelled');
+          return;
+        }
+      }
       if (item) this.db.settle(item.id, await this.send(item));
     } finally {
       this.sending = false;

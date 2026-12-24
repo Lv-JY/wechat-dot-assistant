@@ -34,9 +34,39 @@ try {
       status.tunnel,
       '· 微信机器人',
       status.bot.state,
+      status.bot.hasContext ? '本人私聊可用' : '需发 /ping',
       '· Dot 订阅',
       status.subscription.active ? '有效' : '未连接',
     );
+    if (status.previews) {
+      const p = status.previews;
+      console.log(
+        '近 24 小时预览（含测试）',
+        '· 无需提醒',
+        p.skipped,
+        '· 提取事项',
+        p.tasks,
+        '· 待送达',
+        p.waiting,
+        '· 待分析',
+        p.analyzing,
+        '· 暂停投递',
+        p.stopped,
+      );
+    }
+    const sync = status.dotSync;
+    if (sync?.enabled)
+      console.log(
+        'Dot 主动通知入口已开',
+        '· 已收到',
+        sync.total,
+        '· 排队',
+        sync.queued,
+        '· Mac 可见',
+        sync.macVisible,
+        '· 最近状态',
+        sync.lastState || '尚无推送',
+      );
     console.log(
       '最近事件',
       status.events,

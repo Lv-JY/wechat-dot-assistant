@@ -36,12 +36,17 @@
 3. 发出订阅说明，验证 `subscription.active`、到期时间、回调和处理决定。重新插入一个样本，检查事件真的在没有第二次手动请求的情况下变成已处理。
 4. 微信 ClawBot 私聊发送 `/ping`。检查 `bot.hasContext`、`out.accepted`、`out.submitted` 与 `macVisible`，并在手机核实实际回复。发送 `/remind 1 联调测试`，检查立即确认和约一分钟后的提醒。若要清除测试任务，发送 `/done 联调测试`。
 5. 完成三层之后，用一句普通中文询问待办，观察 owner 事件、云端处理决定及微信回复。最后用明确可共享的会话做真实预览测试，检查没有误发给原会话。
+6. 如需主动同步，配对后运行 `npm run dot-sync -- on`，在私人插件中刷新工具，确认可见 `wechat_dot_notify`。将[主动同步说明](dot-sync.txt)发到自己的 Dot 私聊，确认保存并只做一次测试。对照 `dotSync.total` 和 `dotSync.queued`，核实手机只收到一条结果，待办数不变。普通问答不应增加主动通知计数。不要为了重试而更换标识。
+
+离线测试 `test/notices.test.mjs` 模拟配对、私聊过期后恢复、进程重启、重试去重、停用和换绑。`test/network.test.mjs` 检查本机代理选择、云端轮询中断、回调超时和重试次数。两组测试均不发送真实消息。
 
 ## 4. 故障判断
 
 - `permission_required` 表示实际启动者缺少访问辅助功能的授权。终端或其他已获准应用能读，不代表独立面板也有权限。请核对代码和本机应用身份后自行决定是否开启。
 - `screen_locked`、`no_window`、`no_sidebar`、`empty_sidebar` 说明暂时无法使用会话列表。恢复登录和聊天列表后再看 `ok` 是否继续增长。
-- `tunnel=ready` 表示隧道客户端就绪。插件页面应能列出工具和事件。若更新目录后不可见，请重新扫描。密钥失效时在平台新建受限运行密钥并轮换。
+- `tunnel=ready` 表示本地客户端就绪，且最近 90 秒内云端轮询成功，当前没有连续失败。`stale`、`degraded` 或 `access_error` 时检查网络、本机代理和隧道访问权限。插件页面应能列出工具和事件。若更新目录后不可见，请刷新工具。
+- 在 ClawBot 发 `/status` 可直接看当前状态。`previews.waiting` 表示尚未送达，包含已停止重试的 `previews.stopped`。`previews.analyzing` 表示已送达，正在等待 Dot 的处理结果。`previews.skipped` 表示已判断无需提醒。
+- 开启主动通知后若 `dotSync.total` 没有增长，确认 Dot 收到了长期指令、工具可见且所需的调用获得批准。若已排队且 `bot.hasContext=false`，给 ClawBot 发 `/ping` 恢复本人私聊。请以手机实收确认送达。
 - `bot.state=online` 仅代表微信长轮询正常。`bot.hasContext=false` 时请从已扫码微信发私聊。若提示已有绑定或会话过期，先排查其他收取进程，切勿反复覆盖账号。
 - `out.uncertain` 表示无法判断微信是否已经接收，需人工核对。`out.rejected` 是明确拒绝。`out.submitted` 表示微信返回了非空 JSON，但没有明确的成功状态码。只有本机 ClawBot 会话里出现完全匹配的发送内容，才会计入 `macVisible`。程序不会盲目重发。未建立私聊时保留队列，过期后清理。
 - `subscription.active=false` 时请在自己的 Dot 会话完成订阅。若工作区不支持相关能力，仍可按需读取待处理事件和使用本机命令。
