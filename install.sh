@@ -18,8 +18,34 @@ stage=''
 download=''
 die() { printf '%s\n' "$*" >&2; exit 1; }
 fetch() {
-  curl --proto '=https' --proto-redir '=https' --tlsv1.2 --connect-timeout 20 \
-    --max-time 900 --retry 3 --fail --show-error --location --silent "$1" --output "$2"
+  # The destination is always inside our own mktemp directory. Keep any
+  # received bytes for retries in this invocation, including a changed CDN URL.
+  local primary="$1" dest="$2" alternate="${3:-}" url attempt result display='--silent'
+  if [[ -t 2 ]]; then display='--progress-bar'; fi
+  for attempt in 1 2 3 4 5; do
+    url="$primary"
+    if [[ -n "$alternate" && $((attempt % 2)) -eq 0 ]]; then url="$alternate"; fi
+    if curl --proto '=https' --proto-redir '=https' --tlsv1.2 --connect-timeout 25 \
+      --max-time 5400 --speed-limit 256 --speed-time 180 --continue-at - \
+      --fail --show-error --location "$display" --header 'Accept: application/octet-stream' \
+      "$url" --output "$dest"; then
+      return 0
+    else
+      result=$?
+    fi
+    # A server that refuses byte ranges requires a fresh file. Never truncate
+    # a user-provided --archive or move a partial download to Applications.
+    case "$result" in
+      33|36) : > "$dest" ;;
+      5|6|7|16|18|22|28|35|52|55|56|92) ;;
+      *) return "$result" ;;
+    esac
+    if (( attempt < 5 )); then
+      printf '下载中断，正在重试 / Retrying download (%s/5)\n' "$((attempt+1))" >&2
+      sleep "$attempt"
+    fi
+  done
+  return "$result"
 }
 read_field() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
 cleanup() {
@@ -51,6 +77,20 @@ check_app() {
 get_archive() {
   download="$(mktemp -d "${TMPDIR:-/tmp}/wxd-download.XXXXXXXX")"
   local file="wechat-dot-assistant-$version-macos-$cpu.zip"
+  local asset='' alternate=''
+  # Public v1.0.0 release metadata. The packager supplies its own SHA for
+  # freshly built local archives. New releases never inherit these pins.
+  if [[ -z "$expected" ]]; then
+    case "$version/$cpu" in
+      1.0.0/arm64)
+        asset=933676802
+        expected='31dc24c5f946ca1cd1662780da7926f39b9a9613d3bc06e4aed079290c3b8a5b' ;;
+      1.0.0/x64)
+        asset=933676805
+        expected='bc731b8d1b79f057e8b7d5628be7fb083efb1dc7e8bdafe29ff9b1d6d076dac3' ;;
+    esac
+  fi
+  if [[ -n "$asset" ]]; then alternate="https://api.github.com/repos/$repo/releases/assets/$asset"; fi
   if [[ -z "$expected" ]]; then
     fetch "$base/SHA256SUMS" "$download/SHA256SUMS"
     expected="$(awk -v file="$file" '$2==file{print $1}' "$download/SHA256SUMS")"
@@ -59,7 +99,7 @@ get_archive() {
   if [[ -z "$archive" ]]; then
     archive="$download/$file"
     printf '下载中 / Downloading %s\n' "$file"
-    fetch "$base/$file" "$archive"
+    fetch "$base/$file" "$archive" "$alternate"
   fi
   [[ -f "$archive" && ! -L "$archive" ]] || die '没有找到安装包。Archive not found.'
   local actual

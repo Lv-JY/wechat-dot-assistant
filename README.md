@@ -28,10 +28,12 @@
 在 Mac 的终端运行下方命令。脚本会识别芯片，下载对应的 ZIP，核对 SHA-256 和应用签名，再安装到 `~/Applications/微信待办助手.app`。它不会请求管理员权限或添加登录项。
 
 ```sh
-curl -fsSL https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/install.sh | /bin/bash
+curl -fsSL --retry 3 https://raw.githubusercontent.com/Lv-JY/wechat-dot-assistant/main/install.sh | /bin/bash
 ```
 
-也可以先[审阅安装脚本](install.sh)，或手动下载 [Apple 芯片版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/wechat-dot-assistant-1.0.0-macos-arm64.zip) / [Intel 版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/wechat-dot-assistant-1.0.0-macos-x64.zip)，对照 [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/SHA256SUMS) 验证后解压，双击 `Install.command`。
+命令使用[主分支安装脚本](install.sh)。同一次安装中，ZIP 下载中断后会自动重试，支持断点续传，备用下载地址也来自 GitHub。需要固定版本时可下载 [v1.0.0 原版脚本](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/install.sh)。
+
+也可以手动下载 [Apple 芯片版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/wechat-dot-assistant-1.0.0-macos-arm64.zip) / [Intel 版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/wechat-dot-assistant-1.0.0-macos-x64.zip)，对照 [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/SHA256SUMS) 验证后解压，双击 `Install.command`。
 
 > 应用使用本地签名，未经 Apple 公证。若系统拦截，请先核对下载来源，或按[源码指南](docs/setup.md)自行构建。升级前请停掉服务并退出旧面板，装好后重新启动。配对和本机数据单独保存，升级不会自动开启新权限。
 

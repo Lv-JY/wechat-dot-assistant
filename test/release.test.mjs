@@ -22,7 +22,8 @@ test('installation paths, published filenames and both user guides agree', () =>
   for (const path of ['README.md', 'README.en.md']) {
     const guide = read(path);
     for (const asset of files) assert.ok(guide.includes(download + asset), asset);
-    assert.ok(guide.includes('curl -fsSL ' + download + 'install.sh | /bin/bash'));
+    const raw = repo.replace('github.com', 'raw.githubusercontent.com');
+    assert.ok(guide.includes('curl -fsSL --retry 3 ' + raw + '/main/install.sh | /bin/bash'));
     for (const command of ['/ping', '/status', '/help', '/new', '/codex', '/done', '/list', '/remind'])
       assert.ok(guide.includes(command), command);
   }

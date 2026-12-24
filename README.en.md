@@ -25,13 +25,15 @@ Turn a new preview in the Mac WeChat sidebar into a task with your own ChatGPT D
 
 Requires **macOS 13.5 or later**. Both Apple silicon and Intel packages include Node.js. No compiler is required for these packages. The app and bundled prompts use Simplified Chinese. The steps below identify the controls by their on-screen labels.
 
-Run this command in Terminal on your Mac. The release installer selects your processor, checks the ZIP against its embedded SHA-256 checksum, verifies the app signature and installs to `~/Applications/微信待办助手.app`. It requires no administrator privileges and creates no login item.
+Run this command in Terminal on your Mac. The installer selects your processor, checks the ZIP against its embedded SHA-256 checksum, verifies the app signature and installs to `~/Applications/微信待办助手.app`. It requires no administrator privileges and creates no login item.
 
 ```sh
-curl -fsSL https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/install.sh | /bin/bash
+curl -fsSL --retry 3 https://raw.githubusercontent.com/Lv-JY/wechat-dot-assistant/main/install.sh | /bin/bash
 ```
 
-You can [inspect the installer](install.sh) first. For manual installation, download the [Apple silicon ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/wechat-dot-assistant-1.0.0-macos-arm64.zip) or [Intel ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/wechat-dot-assistant-1.0.0-macos-x64.zip), check it against [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/SHA256SUMS), extract it and double-click `Install.command`.
+The command uses the [installer on the main branch](install.sh). It retries interrupted ZIP downloads and can resume them within the same run. Both download sources are on GitHub. For a fixed version, download the [original v1.0.0 installer](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/install.sh).
+
+For manual installation, download the [Apple silicon ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/wechat-dot-assistant-1.0.0-macos-arm64.zip) or [Intel ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/wechat-dot-assistant-1.0.0-macos-x64.zip), check it against [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/SHA256SUMS), extract it and double-click `Install.command`.
 
 > The app uses an ad hoc signature. Apple has not notarized it. If macOS blocks it, verify the source or follow the [source build instructions](CONTRIBUTING.md). Before upgrading, stop the service and quit the old panel. Start the service again after installation. Pairing and preferences live outside the app. Upgrading keeps existing consent settings.
 

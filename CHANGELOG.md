@@ -1,5 +1,13 @@
 # 更新日志 · Changelog
 
+## 主分支 · Unreleased
+
+- 安装脚本在一次运行内可续传中断的 ZIP 下载，使用 GitHub 的两个官方地址和固定校验值。已发布的 v1.0.0 文件保持原样。
+- 延长 CI 测试和 Mac 构建的超时时间，增加安装脚本的离线故障测试。
+
+- The installer can resume interrupted ZIP downloads in the same run, using two GitHub endpoints and pinned checksums. The published v1.0.0 assets are unchanged.
+- Extended CI timeouts for tests and Mac builds and added offline tests for download failures.
+
 ## 1.0.0 · 2026-12-24
 
 首个正式发布版本。此前的 0.x 编号来自源码中的版本记录。
