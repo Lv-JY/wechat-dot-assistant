@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { category } from './privacy.mjs';
 import { scheduleLabel } from './schedule.mjs';
+import { chatScope, inputLimit, queueChatReply } from './conversation.mjs';
 
 const hour = 3600000,
   day = 24 * hour;
@@ -40,6 +41,9 @@ export class Store {
         'CREATE INDEX IF NOT EXISTS ix_outgoing ON outgoing(status,at)',
       ].join(';\n'),
     );
+    if (!this.all('PRAGMA table_info(events)').some((col) => col.name === 'chat'))
+      this.db.exec('ALTER TABLE events ADD COLUMN chat TEXT');
+    this.db.exec('CREATE INDEX IF NOT EXISTS ix_chat ON events(chat,t) WHERE chat IS NOT NULL');
     const columns = this.all('PRAGMA table_info(outgoing)').map((x) => x.name);
     if (!columns.includes('attempted'))
       this.db.exec('ALTER TABLE outgoing ADD COLUMN attempted INTEGER');
@@ -87,15 +91,16 @@ export class Store {
     const row = this.one('SELECT v FROM settings WHERE k=?', k);
     return row ? this.home.unpack('db:' + k, row.v) : null;
   }
-  makeEvent(kind, unique, data, t = Date.now()) {
+  makeEvent(kind, unique, data, t = Date.now(), chat = null) {
     const id = 'ev_' + this.home.digest(kind + ':' + unique).slice(0, 32);
     const r = this.run(
-      'INSERT OR IGNORE INTO events(id,kind,t,data,next) VALUES (?,?,?,?,?)',
+      'INSERT OR IGNORE INTO events(id,kind,t,data,next,chat) VALUES (?,?,?,?,?,?)',
       id,
       kind,
       t,
       this.home.pack('evt:' + id, data),
       t,
+      chat,
     );
     return r.changes ? id : null;
   }
@@ -118,9 +123,16 @@ export class Store {
       e.observedAt,
     );
   }
-  addOwner(unique, text, context, t = Date.now()) {
+  addOwner(unique, text, context, t = Date.now(), chat = null) {
     if (!safe(text) || !context || !unique) return null;
-    return this.makeEvent('owner', unique, { request: text.slice(0, 1500), context }, t);
+    if (chat && text.length > inputLimit) throw Error('input_too_long');
+    return this.makeEvent(
+      'owner',
+      unique,
+      { request: chat ? text : text.slice(0, 1500), context },
+      t,
+      chat,
+    );
   }
   lastContext(pairedAt, now = Date.now()) {
     if (!Number.isSafeInteger(pairedAt)) return null;
@@ -134,6 +146,10 @@ export class Store {
   read(id, now = Date.now()) {
     const event = this.one('SELECT * FROM events WHERE id=? AND t>?', id, now - day);
     if (!event) throw Error('expired_or_unknown');
+    if (event.chat && !event.decision) {
+      const scope = chatScope(this.home);
+      if (!scope || !event.chat.startsWith(scope + '.')) throw Error('chat_disabled');
+    }
     const { context, ...payload } = this.home.unpack('evt:' + id, event.data);
     return {
       id,
@@ -254,7 +270,9 @@ export class Store {
           remindAt: iso(scheduled),
         };
       } else if (action === 'reply') {
-        this.queue('reply:' + id, input.reply, now, now, null, context);
+        const topic = this.one('SELECT chat FROM events WHERE id=?', id).chat;
+        if (topic) queueChatReply(this, id, topic, input.reply, context, now);
+        else this.queue('reply:' + id, input.reply, now, now, null, context);
       } else if (action === 'done') {
         const row = this.one('SELECT * FROM tasks WHERE id=? AND closed IS NULL', input.taskId);
         if (!row) throw Error('unknown_task');
@@ -274,10 +292,22 @@ export class Store {
     });
   }
   nextDelivery(now = Date.now()) {
+    // Wait briefly for an earlier answer in this topic, without blocking other
+    // conversations or preview analysis if the cloud stops responding.
     return this.one(
-      'SELECT id,kind,t,attempt FROM events WHERE t>? AND next<=? AND delivered IS NULL AND decision IS NULL ORDER BY kind ASC,t ASC LIMIT 1',
+      `SELECT e.id,e.kind,e.t,e.attempt FROM events e
+       WHERE e.t>? AND e.next<=? AND e.delivered IS NULL AND e.decision IS NULL
+       AND (e.chat IS NULL OR NOT EXISTS (
+         SELECT 1 FROM events p WHERE p.chat=e.chat AND p.rowid<e.rowid
+           AND coalesce(p.delivered,p.t)>? AND (p.decision IS NULL OR
+             (p.decision='reply' AND EXISTS (
+               SELECT 1 FROM outgoing o WHERE o.id GLOB 'chat:*:'||p.id||':*' AND o.status IN ('queued','sending')
+             )))
+       ))
+       ORDER BY e.kind,e.t,e.rowid LIMIT 1`,
       now - day,
       now,
+      now - 90000,
     );
   }
   delivery(ev, outcome, now = Date.now()) {
@@ -294,7 +324,7 @@ export class Store {
   claim(now = Date.now()) {
     return this.tx(() => {
       const r = this.one(
-        "SELECT * FROM outgoing WHERE status='queued' AND at<=? ORDER BY at ASC LIMIT 1",
+        "SELECT * FROM outgoing WHERE status='queued' AND at<=? ORDER BY at,rowid LIMIT 1",
         now,
       );
       if (!r) return;
@@ -310,10 +340,10 @@ export class Store {
   // A local observation is independent of the API response and is not a phone read receipt.
   observeEcho(body, now = Date.now()) {
     const compact = (s) => s.normalize('NFKC').replace(/[\s\p{Cf}\[\]【】]/gu, '');
-    const prefix = '微信待办';
     const raw = compact(body);
+    const prefix = raw.startsWith('Dot') ? 'Dot' : '微信待办';
     if (!raw.startsWith(prefix)) return false;
-    const text = raw.slice(prefix.length);
+    const text = prefix === 'Dot' ? raw.slice(3).replace(/^\d+\/\d+·/u, '') : raw.slice(prefix.length);
     if (!text) return false;
     const recent = this.all(
       "SELECT id,body,seen FROM outgoing WHERE attempted>=? AND attempted<=? AND status IN ('sending','submitted','accepted','uncertain') ORDER BY attempted DESC LIMIT 51",
@@ -321,7 +351,11 @@ export class Store {
       now + 1000,
     );
     if (recent.length > 50) return false;
-    const matches = recent.filter((r) => compact(this.home.unpack('out:' + r.id, r.body).text) === text);
+    const matches = recent.filter(
+      (r) =>
+        r.id.startsWith('chat:') === (prefix === 'Dot') &&
+        compact(this.home.unpack('out:' + r.id, r.body).text) === text,
+    );
     if (matches.length !== 1 || matches[0].seen != null) return false;
     return (
       this.run('UPDATE outgoing SET seen=? WHERE id=? AND seen IS NULL', now, matches[0].id).changes ===
@@ -329,6 +363,11 @@ export class Store {
     );
   }
   prune(now = Date.now()) {
+    const scope = chatScope(this.home);
+    this.run(
+      "UPDATE events SET decision='cancelled',next=NULL WHERE chat IS NOT NULL AND chat NOT GLOB ? AND decision IS NULL",
+      scope ? scope + '.*' : '',
+    );
     this.run('DELETE FROM events WHERE t<?', now - day);
     this.run("DELETE FROM outgoing WHERE at<? AND status!='sending'", now - day);
     this.run('DELETE FROM tasks WHERE closed IS NOT NULL AND closed<?', now - 7 * day);

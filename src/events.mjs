@@ -11,7 +11,7 @@ export const definition = {
   name: eventName,
   delivery: ['webhook'],
   description:
-    '收到微信待办事件。preview 是经过本机过滤的会话预览变化，owner 是本人给机器人的私聊。仅含索引，请按 id 调用 wechat_event 读取，逐条调用 wechat_decide。',
+    '收到微信事件。preview 是经过本机过滤的会话预览，只分析待办。owner 是本人给机器人的私聊，按 wechat_event 返回的 mode 处理。事件仅含索引，请按 id 调用 wechat_event 读取，逐条调用 wechat_decide。',
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   payloadSchema: {
     type: 'object',

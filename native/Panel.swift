@@ -17,6 +17,7 @@ private struct Snapshot {
   var bot: Fields { values["bot"] as? Fields ?? [:] }
   var out: Fields { values["out"] as? Fields ?? [:] }
   var notices: Fields { values["dotSync"] as? Fields ?? [:] }
+  var chat: Fields { values["chat"] as? Fields ?? [:] }
   var previews: Fields { values["previews"] as? Fields ?? [:] }
   var waiting: Int { count(previews, "waiting") }
   var blocked: Int { count(previews, "stopped") }
@@ -138,15 +139,15 @@ private struct Tile: View {
     let granted = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     note = granted ? "当前应用已获授权。请稍候，监听器会重试。" : "请在 macOS 辅助功能设置中核对此应用。你可以随时撤销授权。"
   }
-  func copyPrompt(sync: Bool = false) {
+  func copyPrompt(sync: Bool = false, chat: Bool = false) {
     do {
       let text = try String(
         contentsOf: serviceDir.appendingPathComponent(
-          sync ? "docs/dot-sync.txt" : "docs/dot-instructions.txt"), encoding: .utf8)
+          chat ? "docs/dot-chat.txt" : sync ? "docs/dot-sync.txt" : "docs/dot-instructions.txt"), encoding: .utf8)
       let board = NSPasteboard.general
       board.clearContents()
       if board.setString(text, forType: .string) {
-        note = (sync ? "主动同步说明" : "订阅说明") + "已复制，请粘贴到你自己的 Dot 聊天。"
+        note = (chat ? "连续对话说明" : sync ? "主动同步说明" : "订阅说明") + "已复制，请粘贴到你自己的 Dot 聊天。"
       }
     } catch { note = "读取说明失败，请检查本机安装。" }
   }
@@ -309,6 +310,13 @@ private struct ControlPanel: View {
             }
             if unconfirmed > 0 { Text("待核实 \(unconfirmed)").foregroundStyle(amber) }
           }.font(.system(size: 12)).foregroundStyle(.secondary)
+          if d.chat["enabled"] as? Bool == true {
+            HStack {
+              Text("本人连续对话").fontWeight(.medium)
+              Spacer()
+              Text("近一天已答 \(d.count(d.chat,"replies")) 条 · 待处理 \(d.count(d.chat,"pending")) 条")
+            }.font(.system(size: 12)).foregroundStyle(.secondary)
+          }
           if d.notices["enabled"] as? Bool == true {
             HStack {
               Text("Dot 主动通知").fontWeight(.medium)
@@ -332,6 +340,7 @@ private struct ControlPanel: View {
           }
           Button("复制 Dot 订阅说明") { control.copyPrompt() }.buttonStyle(.borderedProminent).tint(green)
           Menu("更多操作") {
+            Button("复制 Dot 连续对话说明") { control.copyPrompt(chat: true) }
             Button("复制 Dot 主动同步说明") { control.copyPrompt(sync: true) }
             Button("插入一条模拟事件") { control.run("sample") }.disabled(!d.active)
             Button("重启服务") { control.run("restart") }.disabled(!d.active)
@@ -360,6 +369,9 @@ private struct ControlPanel: View {
               "机器人 \(d.count(r,"robot")) · 敏感内容 \(d.count(r,"sensitive")) · 非文本 \(d.count(r,"placeholder")) · 额外排除 \(d.count(r,"excluded"))"
             )
             Text("列表显示最近一条预览，收发方向未知。只在本机筛选。订阅开启后，Dot 可按事件编号读取通过筛选的预览。")
+            if d.chat["enabled"] as? Bool == true {
+              Text("本人私聊最多附带最近 24 小时内的 8 轮问答。可在 ClawBot 发送 /new 更换话题。")
+            }
             Text("“Mac 可见”只统计在机器人预览里完整匹配的提醒。截断或连续消息可能无法核对，实际送达以手机为准。关掉此窗口不会停止后台服务。")
           }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8).font(.callout)
             .foregroundStyle(.secondary)

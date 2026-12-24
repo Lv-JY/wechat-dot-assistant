@@ -1,4 +1,5 @@
-import { ownerCommand } from './commands.mjs';
+import { ownerCommand, localCommand } from './commands.mjs';
+import { chatScope, chatTopic, inputLimit } from './conversation.mjs';
 import { noticeScope } from './notices.mjs';
 // Personal text-only iLink channel. The recipient is fixed at QR pairing.
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -6,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { category } from './privacy.mjs';
 
 const base = 'https://ilinkai.weixin.qq.com';
-const baseInfo = { channel_version: '3.0.0/wechat-dot-assistant', bot_agent: 'WeChatDot/0.1.0' };
+const baseInfo = { channel_version: '3.0.0/wechat-dot-assistant', bot_agent: 'WeChatDot/0.3.0' };
 function trustedBase(input) {
   const url = new URL(input || base);
   if (
@@ -222,16 +223,51 @@ export class Weixin {
       .filter((x) => typeof x === 'string')
       .join('\n')
       .trim();
-    if (!text || (!m.message_id && !m.client_id && !m.seq)) {
+    if (!m.message_id && !m.client_id && !m.seq) {
       this.ignored.invalid++;
       return;
     }
     const unique = c.bot + ':' + (m.message_id || m.client_id || m.seq);
-    if (category({ name: '我的提问', body: text }) !== 'eligible') {
+    const paired = this.home.read('ilink');
+    if (c.owner !== paired?.owner || c.bot !== paired.bot || c.pairedAt !== paired.pairedAt) return;
+    const scope = chatScope(this.home, c);
+    const chat = scope && !localCommand(text);
+    const reason = text ? category({ name: '我的提问', body: text }) : 'placeholder';
+    if (reason === 'robot') {
       this.filtered++;
       return;
     }
-    const id = this.db.addOwner(unique, text, m.context_token);
+    if (chat && (reason !== 'eligible' || text.length > inputLimit)) {
+      this.filtered++;
+      const id = this.db.addOwner(unique, '本地格式提示', m.context_token);
+      if (id)
+        this.db.decide({
+          id,
+          action: 'reply',
+          reply:
+            reason === 'placeholder'
+              ? '暂时只能接收文字或微信转写的语音。图片和文件请在 ChatGPT 中发给我。'
+              : text.length > inputLimit
+                ? '这条消息太长，请分段发来，或在 ChatGPT 中发送。'
+                : '这条消息被本机隐私规则拦截，未发送给 Dot。可去掉链接或长数字，或回 ChatGPT 继续。',
+        });
+      return;
+    }
+    if (!text) {
+      this.ignored.invalid++;
+      return;
+    }
+    if (reason !== 'eligible') {
+      this.filtered++;
+      return;
+    }
+    const id = this.db.addOwner(
+      unique,
+      text,
+      m.context_token,
+      Date.now(),
+      chat ? chatTopic(this.db, scope) : null,
+    );
     if (!id) {
       this.ignored.duplicate++;
       return;
@@ -250,13 +286,18 @@ export class Weixin {
   async send(item) {
     const c = this.credential;
     if (!c || category({ name: '提醒', body: item.text }) !== 'eligible') return 'rejected';
+    let prefix = '[微信待办] ';
+    if (item.id.startsWith('chat:')) {
+      const [index, total] = item.id.split(':').at(-1).split('-');
+      prefix = '[Dot] ' + (total === '1' ? '' : index + '/' + total + ' · ');
+    }
     const msg = {
       from_user_id: '',
       to_user_id: c.owner,
       client_id: randomUUID(),
       message_type: 2,
       message_state: 2,
-      item_list: [{ type: 1, text_item: { text: '[微信待办] ' + item.text } }],
+      item_list: [{ type: 1, text_item: { text: prefix + item.text } }],
     };
     const context = item.context || this.db?.lastContext(c.pairedAt);
     if (context) msg.context_token = context;
@@ -293,6 +334,13 @@ export class Weixin {
     this.sending = true;
     try {
       const item = this.db.claim();
+      if (item?.id.startsWith('chat:')) {
+        const scope = chatScope(this.home, this.credential);
+        if (!scope || scope !== chatScope(this.home) || !item.id.startsWith('chat:' + scope + ':')) {
+          this.db.settle(item.id, 'cancelled');
+          return;
+        }
+      }
       if (item?.id.startsWith('dot:')) {
         const scope = noticeScope(this.home, this.credential);
         if (!scope || scope !== noticeScope(this.home) || !item.id.startsWith(scope)) {

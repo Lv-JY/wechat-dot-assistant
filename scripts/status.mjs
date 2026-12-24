@@ -54,6 +54,17 @@ try {
         p.stopped,
       );
     }
+    if (status.chat?.enabled)
+      console.log(
+        '本人连续对话已开启 · 近 24 小时请求',
+        status.chat.requests,
+        '· 已答',
+        status.chat.replies,
+        '· 待处理',
+        status.chat.pending,
+        '· 本次附带上下文',
+        status.mcp?.contextReads || 0,
+      );
     const sync = status.dotSync;
     if (sync?.enabled)
       console.log(

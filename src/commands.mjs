@@ -1,11 +1,20 @@
 // Explicit owner commands are available even when the cloud subscription is offline.
 // The sidebar never calls this function. Other text stays pending for the connected Dot.
 import { scheduleLabel } from './schedule.mjs';
+import { chatState, newTopic } from './conversation.mjs';
+
+export const localCommand = (text) =>
+  /^\/(?:ping|status|help|new)$/iu.test(text) || /^\/(?:remind|done|list)\b/iu.test(text);
 
 const shortCount = (n) => (n > 999 ? '999+' : n);
 export function ownerCommand(db, id, text, created, now = Date.now(), channels = () => ({})) {
   const reply = (message) => db.decide({ id, action: 'reply', reply: message }, now);
   const active = (db.get('sub')?.expires || 0) > now;
+  if (/^\/new$/iu.test(text)) {
+    if (!chatState(db, now).enabled) return reply('连续对话尚未开启。');
+    newTopic(db);
+    return reply('已开始新话题。下次不附上前面的微信问答，保留待办和 Dot 的记忆。');
+  }
   if (/^\/(?:ping|status)$/iu.test(text)) {
     const state = channels();
     const { activeTasks, previews: p } = db.report();
@@ -32,6 +41,15 @@ export function ownerCommand(db, id, text, created, now = Date.now(), channels =
       '当前有 ' + shortCount(activeTasks) + ' 项待办。',
     ];
     if (/^\/status$/iu.test(text)) {
+      const chat = chatState(db, now);
+      if (chat.enabled)
+        lines.push(
+          '本人连续对话已开启，近一天已答 ' +
+            shortCount(chat.replies) +
+            '，待处理 ' +
+            shortCount(chat.pending) +
+            '。',
+        );
       lines.push(
         '近 24 小时的预览（含测试）',
         '无需提醒 ' +
@@ -67,6 +85,7 @@ export function ownerCommand(db, id, text, created, now = Date.now(), channels =
         n +
         ' 项待办。' +
         '\n/status 查看连接和待分析数量\n/list 查看待办\n/remind 10 取快递\n/done 取快递\n' +
+        (chatState(db, now).enabled ? '/new 换话题\n' : '') +
         (active ? '也可以直接用中文询问。' : '自然语言分析需先在 Dot 里订阅。'),
     );
   }
