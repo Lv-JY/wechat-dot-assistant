@@ -66,7 +66,11 @@ export function ownerCommand(db, id, text, created, now = Date.now(), channels =
       if (state.dotSync?.enabled) {
         const sync = state.dotSync;
         lines.push(
-          (sync.mode === 'all' ? 'Dot 本人私聊同步已开，收到 ' : 'Dot 主动通知入口已开，收到 ') +
+          (sync.mode === 'full'
+            ? 'Dot 完整私聊同步已开，收到 '
+            : sync.mode === 'all'
+              ? 'Dot 本人私聊同步已开，收到 '
+              : 'Dot 主动通知入口已开，收到 ') +
             shortCount(sync.total) +
             ' 条，排队 ' +
             shortCount(sync.queued) +
@@ -83,7 +87,13 @@ export function ownerCommand(db, id, text, created, now = Date.now(), channels =
                 : a.state === 'screen_locked'
                   ? '屏幕已锁定'
                   : '请打开指定的 Dot 私聊并停在最新位置';
-          lines.push('备用提醒 · ' + mode + '，本次已补充 ' + shortCount(a.alerts) + ' 条。');
+          lines.push(
+            (a.text ? '正文补发 · ' : '备用提醒 · ') +
+              mode +
+              '，本次已补充 ' +
+              shortCount(a.alerts) +
+              ' 条。',
+          );
         }
         lines.push(
           n?.calls

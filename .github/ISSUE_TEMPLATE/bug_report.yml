@@ -18,7 +18,7 @@ body:
     id: version
     attributes:
       label: "应用版本与安装方式 / Version and install method"
-      placeholder: "v1.0.0 · Install.command"
+      placeholder: "v1.1.0 · Install.command"
     validations:
       required: true
   - type: input

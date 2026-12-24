@@ -4,6 +4,7 @@ import { category } from './privacy.mjs';
 import { scheduleLabel } from './schedule.mjs';
 import { chatScope, inputLimit, queueChatReply } from './conversation.mjs';
 import { projectKey, projectTTL } from './projects.mjs';
+import { validFullNotice } from './notices.mjs';
 
 const hour = 3600000,
   day = 24 * hour;
@@ -174,7 +175,9 @@ export class Store {
     };
   }
   queue(id, text, when, now, task = null, context = null) {
-    if (!safe(text) || text.length > 1400) throw Error('unsafe_output');
+    if (id.startsWith('dot:') && id.includes(':full-')) {
+      if (task || context || !validFullNotice(this.home, id, text)) throw Error('unsafe_output');
+    } else if (!safe(text) || text.length > 1400) throw Error('unsafe_output');
     this.run(
       'INSERT OR IGNORE INTO outgoing(id,task,at,created,body,status) VALUES(?,?,?,?,?,?)',
       id,

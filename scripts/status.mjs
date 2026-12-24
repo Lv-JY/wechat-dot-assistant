@@ -69,7 +69,7 @@ try {
     if (status.activity?.enabled) {
       const a = status.activity;
       console.log(
-        'Dot 备用提醒',
+        a.text ? 'Dot 正文补发' : 'Dot 备用提醒',
         a.state,
         '· 发现',
         a.detected,
@@ -84,7 +84,11 @@ try {
     const sync = status.dotSync;
     if (sync?.enabled)
       console.log(
-        sync.mode === 'all' ? 'Dot 本人私聊同步已开' : 'Dot 主动通知入口已开',
+        sync.mode === 'full'
+          ? 'Dot 完整私聊同步已开'
+          : sync.mode === 'all'
+            ? 'Dot 本人私聊同步已开'
+            : 'Dot 主动通知入口已开',
         '· 已收到',
         sync.total,
         '· 排队',

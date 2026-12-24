@@ -35,7 +35,7 @@ function setup(t, scan) {
   const frame = (seconds, data = response) => watch.observe(data, start + seconds * 1000);
   return { db, home, credentials, watch, frame };
 }
-test('private accessibility helper never reads the conversation body or changes the UI', () => {
+test('the default helper is metadata only and the opt-in reader is limited to an anchored reply', () => {
   const code = readFileSync(new URL('../native/DotActivity.swift', import.meta.url), 'utf8');
   assert.doesNotMatch(
     code,
@@ -50,8 +50,20 @@ test('private accessibility helper never reads the conversation body or changes 
     'buttons[0]',
     'screen_locked',
     'AXLandmarkNavigation',
+    '["--new-reply"]',
+    'request.session == sessionID',
+    'incoming.contains(request.id)',
+    'ids.firstIndex(of: request.anchor)',
+    'index > anchor',
+    'CFEqual(verifiedList, list)',
+    'message-bubble',
   ])
     assert.ok(code.includes(gate), gate);
+  const main = code.slice(code.indexOf('private func run()'));
+  assert.equal(main.split('replyBody(').length, 2);
+  assert.ok(main.indexOf('["--new-reply"]') < main.indexOf('replyBody('));
+  assert.ok(main.indexOf('!css(row, "self")') < main.indexOf('replyBody('));
+  assert.ok(main.indexOf('string(row, "AXTitle") == alias') < main.indexOf('replyBody('));
 });
 
 test('local watch is separately authorized, per pairing, and never active in updates-only mode', async (t) => {

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { category } from './privacy.mjs';
 import { replyLimit, splitReply } from './conversation.mjs';
+import { filterFullText, fullLimit } from './full-text.mjs';
 
 const kinds = { reminder: '提醒', progress: '进展', result: '结果' };
 const personal = { ...kinds, reply: '回复', question: '追问', attention: '提示' };
@@ -12,15 +13,15 @@ const binding = (home, c) =>
 
 // Local, per-pairing opt-in. A new activation invalidates old, unsent messages.
 export function configureNotices(home, enabled) {
-  if (![false, true, 'all'].includes(enabled)) throw Error('invalid_notice_mode');
+  if (![false, true, 'all', 'full'].includes(enabled)) throw Error('invalid_notice_mode');
   const key = binding(home, home.read('ilink'));
   if (enabled && !key) throw Error('owner_not_paired');
-  const mode = enabled === 'all' ? 'all' : 'updates';
+  const mode = typeof enabled === 'string' ? enabled : 'updates';
   const prior = noticeMode(home);
   if (enabled && prior === mode) return;
   // An expansion keeps pending update notices. A downgrade revokes unsent private replies.
   const nonce =
-    prior === 'updates' && mode === 'all'
+    (prior === 'updates' && mode !== 'updates') || (prior === 'all' && mode === 'full')
       ? home.read('dot-sync').nonce
       : randomBytes(16).toString('hex');
   home.save('dot-sync', enabled ? { key, nonce, mode } : { off: true });
@@ -32,39 +33,74 @@ export function noticeScope(home, credential = home.read('ilink')) {
 }
 export function noticeMode(home) {
   if (!noticeScope(home)) return 'off';
-  return home.read('dot-sync').mode === 'all' ? 'all' : 'updates';
+  const mode = home.read('dot-sync').mode;
+  return ['all', 'full'].includes(mode) ? mode : 'updates';
 }
 export function noticeKinds(home) {
-  return Object.keys(noticeMode(home) === 'all' ? personal : kinds);
+  return Object.keys(['all', 'full'].includes(noticeMode(home)) ? personal : kinds);
 }
 export function watchConfig(home) {
-  if (noticeMode(home) !== 'all') return null;
+  const mode = noticeMode(home);
+  if (!['all', 'full'].includes(mode)) return null;
   const pref = home.read('dot-watch');
   return pref?.scope === noticeScope(home) &&
     /^[a-f0-9]{32}$/u.test(pref.key) &&
     typeof pref.alias === 'string' &&
     /^[\p{L}]{1,18}$/u.test(pref.alias)
-    ? pref
+    ? { ...pref, text: mode === 'full' && pref.text === true }
     : null;
 }
-export function configureWatch(home, alias) {
+export function configureWatch(home, alias, text = false) {
   if (alias === false) return home.save('dot-watch', { off: true });
-  if (noticeMode(home) !== 'all') throw Error('enable_private_sync_first');
+  const mode = noticeMode(home);
+  if (!['all', 'full'].includes(mode)) throw Error('enable_private_sync_first');
+  if (typeof text !== 'boolean' || (text && mode !== 'full')) throw Error('enable_full_sync_first');
   if (
     typeof alias !== 'string' ||
     !/^[\p{L}]{1,18}$/u.test(alias) ||
     category({ name: '本机名称', body: alias }) !== 'eligible'
   )
     throw Error('invalid_local_alias');
-  if (watchConfig(home)?.alias === alias) return;
-  home.save('dot-watch', { scope: noticeScope(home), alias, key: randomBytes(16).toString('hex') });
+  const current = watchConfig(home);
+  if (current?.alias === alias && current.text === text) return;
+  home.save('dot-watch', {
+    scope: noticeScope(home),
+    alias,
+    text,
+    key: randomBytes(16).toString('hex'),
+  });
 }
 export function currentNotice(home, id, c) {
   const scope = noticeScope(home, c);
   if (!scope || !id.startsWith(scope) || scope !== noticeScope(home)) return false;
+  const full = id.includes(':full-');
+  if (full && noticeMode(home) !== 'full') return false;
   if (!id.includes(':watch-')) return true;
   const opt = watchConfig(home);
-  return Boolean(opt && id.endsWith(':watch-' + opt.key + ':private'));
+  return Boolean(
+    opt &&
+      (full
+        ? opt.text && id.includes(':watch-' + opt.key + ':full-')
+        : id.endsWith(':watch-' + opt.key + ':private')),
+  );
+}
+// Only the filtered owner-only path below can authorize a non-preview payload.
+// Bind each chunk to its exact text, pairing, notice, optional watch and part.
+const proof = (home, id, text) => home.digest(JSON.stringify(['full-notice', id, text])).slice(0, 32);
+export function validFullNotice(home, id, text, c) {
+  if (
+    typeof id !== 'string' ||
+    typeof text !== 'string' ||
+    !text ||
+    text.length > 1400 ||
+    !/^dot:[a-f0-9]{24}:[a-f0-9]{32}:[a-f0-9]{32}:\d+-\d+(?::watch-[a-f0-9]{32})?:full-[a-f0-9]{32}$/u.test(
+      id,
+    )
+  )
+    return false;
+  return (
+    currentNotice(home, id, c) && proof(home, id.slice(0, id.lastIndexOf(':')), text) === id.slice(-32)
+  );
 }
 // This path never accepts arbitrary text, a recipient or an MCP argument.
 export function queueActivity(db, key, now) {
@@ -72,6 +108,16 @@ export function queueActivity(db, key, now) {
   if (!opt || key !== opt.key) throw Error('watch_disabled');
   const id = opt.scope + randomBytes(16).toString('hex') + ':watch-' + key + ':private';
   db.queue(id, 'Dot 提示 · ' + opt.alias + '有新消息，请回 ChatGPT 查看。', now, now);
+}
+export function queueActivityText(db, key, summary, now) {
+  const opt = watchConfig(db.home);
+  if (!opt?.text || opt.key !== key) throw Error('watch_disabled');
+  return enqueueNotice(
+    db,
+    { kind: 'reply', summary, noticeKey: 'local-' + randomBytes(16).toString('hex') },
+    now,
+    key,
+  );
 }
 export function noticeState(db, now = Date.now()) {
   const scope = noticeScope(db.home);
@@ -89,37 +135,55 @@ export function noticeState(db, now = Date.now()) {
     parts: rows.length,
     protected: ids(rows.filter((r) => r.id.endsWith(':private'))),
     fallback: ids(rows.filter((r) => r.id.includes(':watch-'))),
+    full: ids(rows.filter((r) => r.id.includes(':full-'))),
     queued: rows.filter((r) => r.status === 'queued').length,
     macVisible: rows.filter((r) => r.seen != null).length,
     lastState: rows[0]?.status ?? null,
     lastAt: rows.length ? new Date(rows[0].created).toISOString() : null,
   };
 }
-export function queueNotice(db, { kind, summary, noticeKey }, now = Date.now()) {
+export function queueNotice(db, args, now = Date.now()) {
+  return enqueueNotice(db, args, now, null);
+}
+function enqueueNotice(db, { kind, summary, noticeKey }, now, watchKey) {
   const home = db.home;
   const c = home.read('ilink');
   const scope = noticeScope(home, c);
   if (!scope) throw Error('sync_disabled');
-  const all = noticeMode(home) === 'all';
+  const mode = noticeMode(home);
+  const full = mode === 'full';
+  const all = mode === 'all' || full;
   if (
     !Object.hasOwn(all ? personal : kinds, kind) ||
     typeof noticeKey !== 'string' ||
     !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/u.test(noticeKey)
   )
     throw Error('invalid_notice');
-  if (typeof summary !== 'string' || !summary.trim() || summary.length > (all ? replyLimit : 360))
-    throw Error('unsafe_output');
-  const reason = category({ name: '主动通知', body: summary });
   if (
-    reason === 'robot' ||
-    /(?:^|\n)\s*\/|(?:^|\W)ev_[a-f0-9]{32}|\[微信待办\]|(?:^|\n)\s*(?:已记录|到时提醒|待办建议|已完成)\s*·/iu.test(
-      summary,
-    )
+    typeof summary !== 'string' ||
+    !summary.trim() ||
+    summary.length > (full ? fullLimit : all ? replyLimit : 360)
   )
     throw Error('unsafe_output');
-  const shield = all && (kind === 'attention' || reason !== 'eligible' || requiresPrivateView(summary));
+  const reason = full ? 'eligible' : category({ name: '主动通知', body: summary });
+  if (full && /^\s*(?:\[微信待办\]|【微信待办】|\[Dot\]|微信待办\s)/iu.test(summary))
+    throw Error('unsafe_output');
+  if (
+    !full &&
+    (reason === 'robot' ||
+      /(?:^|\n)\s*\/|(?:^|\W)ev_[a-f0-9]{32}|\[微信待办\]|(?:^|\n)\s*(?:已记录|到时提醒|待办建议|已完成)\s*·/iu.test(
+        summary,
+      ))
+  )
+    throw Error('unsafe_output');
+  const shield = full
+    ? /^(?:ChatGPT 私聊有新消息[，,]\s*)?请回(?:到)?\s*ChatGPT\s*查看[。.!！]?$/iu.test(summary.trim())
+    : all && (kind === 'attention' || reason !== 'eligible' || requiresPrivateView(summary));
   if (!shield && reason !== 'eligible') throw Error('unsafe_output');
-  const clean = shield ? privateAlert : all ? summary.trim() : summary.trim().replace(/\s+/gu, ' ');
+  const filtered = full && !shield ? filterFullText(summary) : null;
+  const clean =
+    filtered?.text ??
+    (shield ? privateAlert : all ? summary.trim() : summary.trim().replace(/\s+/gu, ' '));
   const label = personal[shield ? 'attention' : kind];
   const chunks = all ? splitReply(clean) : [clean];
   const prefix = scope + home.digest('key:' + noticeKey).slice(0, 32) + ':';
@@ -127,13 +191,21 @@ export function queueNotice(db, { kind, summary, noticeKey }, now = Date.now()) 
     .digest('summary:' + clean.normalize('NFKC').replace(/[\s\p{Cf}]/gu, ''))
     .slice(0, 32);
   return db.tx(() => {
-    const prior = db.one(
-      'SELECT status FROM outgoing WHERE (id GLOB ? AND created>?) OR (id GLOB ? AND created>?) ORDER BY created DESC LIMIT 1',
-      prefix + '*',
-      now - 86400000,
-      scope + '*:' + fingerprint,
-      all ? now : now - 600000,
-    );
+    const prior =
+      db.one(
+        'SELECT status FROM outgoing WHERE (id GLOB ? AND created>?) OR (id GLOB ? AND created>?) ORDER BY created DESC LIMIT 1',
+        prefix + '*',
+        now - 86400000,
+        scope + '*:' + fingerprint,
+        all ? now : now - 600000,
+      ) ??
+      (filtered &&
+        db.one(
+          "SELECT status FROM outgoing WHERE id GLOB ? AND created>=? AND status IN ('queued','sending','submitted','accepted','uncertain') AND (instr(id, ':watch-') > 0) = ? ORDER BY created DESC LIMIT 1",
+          scope + '*:' + fingerprint + ':*:full-*',
+          now - 120000,
+          watchKey ? 0 : 1,
+        ));
     const needPing = !db.lastContext(c.pairedAt, now);
     if (prior)
       return { duplicate: true, status: prior.status, needsPing: prior.status === 'queued' && needPing };
@@ -149,13 +221,27 @@ export function queueNotice(db, { kind, summary, noticeKey }, now = Date.now()) 
     for (const [i, chunk] of chunks.entries()) {
       const part = chunks.length === 1 ? '' : i + 1 + '/' + chunks.length;
       const id = prefix + fingerprint + (shield ? ':private' : part ? ':' + part : '');
-      db.queue(id, 'Dot ' + label + (part ? ' ' + part : '') + ' · ' + chunk, now, now);
+      const text = 'Dot ' + label + (part ? ' ' + part : '') + ' · ' + chunk;
+      if (filtered) {
+        const base =
+          prefix +
+          fingerprint +
+          ':' +
+          (i + 1) +
+          '-' +
+          chunks.length +
+          (watchKey ? ':watch-' + watchKey : '');
+        db.queue(base + ':full-' + proof(home, base, text), text, now, now);
+      } else {
+        db.queue(id, text, now, now);
+      }
     }
     return {
       duplicate: false,
       status: 'queued',
       needsPing: needPing,
       ...(all ? { protected: shield, parts: chunks.length } : {}),
+      ...(filtered ? { redacted: filtered.redacted } : {}),
     };
   });
 }

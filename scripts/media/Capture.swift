@@ -70,7 +70,7 @@ enum Capture {
       ControlPanel(control: control), width: 612, height: 642,
       file: output.appendingPathComponent("panel.png"))
     try capturePanel(
-      FeatureSettings(control: control), width: 552, height: 606,
+      FeatureSettings(control: control), width: 552, height: 696,
       file: output.appendingPathComponent("settings.png"))
   }
 }

@@ -2,8 +2,8 @@ import AppKit
 import ApplicationServices
 import Foundation
 
-// Read only the structure and sender of a private Dot conversation. This process
-// never visits the sidebar conversation list, input, message children or AXValue.
+// Default mode reads only structure and sender. The optional second pass
+// needs an anchored new incoming ID. Never inspect the composer or history.
 private typealias Element = AXUIElement
 
 private func attr(_ element: Element, _ key: String) -> AnyObject? {
@@ -152,6 +152,86 @@ private func candidate(_ window: Element, alias: String) -> (Element, Element, E
   return (controls[0], profile[0], lists[0])
 }
 
+private struct RequestedReply: Decodable {
+  let session: String
+  let anchor: Int
+  let id: Int
+}
+
+// Never ask for a text range on an article, conversation or window. Only
+// the verified Dot's individual message body is eligible. Ignore controls,
+// quoted user replies and embedded tools rather than traversing their text.
+private func replyBody(_ row: Element, window: Element) -> String? {
+  let areas = find(window) { role($0) == "AXWebArea" }
+  guard areas.count == 1 else { return nil }
+  var queue = children(row)
+  var i = 0
+  var bodies = [Element]()
+  while i < queue.count && i < 96 {
+    let e = queue[i]
+    i += 1
+    if css(e, "self") || css(e, "quoted-message") || css(e, "message-quote")
+      || css(e, "tool-call") || css(e, "reply-preview") || css(e, "message-reply")
+      || ["AXDocumentArticle", "AXApplicationDialog", "AXApplicationLog"].contains(sub(e))
+    {
+      continue
+    }
+    if !["AXGroup", "AXScrollArea"].contains(role(e)) { continue }
+    if css(e, "message-bubble") || css(e, "message-markdown") || css(e, "markdown") {
+      bodies.append(e)
+      continue
+    }
+    queue += children(e).prefix(24)
+  }
+  guard i == queue.count, bodies.count == 1, let body = bodies.first,
+    attr(body, "AXBusy") as? Bool != true
+  else { return nil }
+  func textOf(_ element: Element) -> String? {
+    var range: CFTypeRef?
+    var text: CFTypeRef?
+    guard
+      AXUIElementCopyParameterizedAttributeValue(
+        areas[0], "AXTextMarkerRangeForUIElement" as CFString, element, &range) == .success,
+      let range,
+      AXUIElementCopyParameterizedAttributeValue(
+        areas[0], "AXStringForTextMarkerRange" as CFString, range, &text) == .success,
+      let raw = text as? String
+    else { return nil }
+    return raw.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+  guard var result = textOf(body) else { return nil }
+  guard !result.isEmpty, result.utf16.count <= 24000 else { return nil }
+  // Chromium can flatten paragraphs when the range spans several blocks.
+  // Restore boundaries only when doing so preserves all non-whitespace text.
+  let blocks = children(body)
+  if (2...48).contains(blocks.count), blocks.allSatisfy({ css($0, "markdown-prose-text") }) {
+    let parts = blocks.compactMap(textOf)
+    let joined = parts.joined(separator: "\n")
+    if parts.count == blocks.count,
+      joined.filter({ !$0.isWhitespace }) == result.filter({ !$0.isWhitespace })
+    {
+      result = joined
+    }
+  }
+  // Text ranges can omit the target of a named hyperlink. Do not open it.
+  var links = [body]
+  var j = 0
+  while j < links.count && j < 360 {
+    let node = links[j]
+    j += 1
+    if role(node) == "AXLink" {
+      if let url = attr(node, "AXURL") as? URL, ["https", "http"].contains(url.scheme),
+        !result.contains(url.absoluteString)
+      {
+        result += "\n" + url.absoluteString
+      }
+    } else if ["AXGroup", "AXHeading", "AXList", "AXRow", "AXCell"].contains(role(node)) {
+      links += children(node).prefix(32)
+    }
+  }
+  return result.utf16.count <= 24000 ? result : nil
+}
+
 private func run() {
   guard let alias = readLine(), !alias.isEmpty, alias.count <= 18,
     alias.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) })
@@ -199,9 +279,31 @@ private func run() {
   guard marker(list) == stream, role(header) == "AXButton", sub(control) == "AXApplicationGroup",
     Set(ids).count == ids.count
   else { emit("unrecognized") }
-  meta["session"] = "\(app.processIdentifier).\(stream)"
+  let sessionID = "\(app.processIdentifier).\(CFHash(candidates[0].0)).\(stream)"
+  meta["session"] = sessionID
   meta["ids"] = ids
   meta["incoming"] = incoming
+  if Array(CommandLine.arguments.dropFirst()) == ["--new-reply"],
+    let input = readLine(), input.utf8.count <= 240,
+    let request = try? JSONDecoder().decode(RequestedReply.self, from: Data(input.utf8)),
+    request.session == sessionID, request.id > request.anchor, incoming.contains(request.id),
+    let anchor = ids.firstIndex(of: request.anchor),
+    let index = ids.firstIndex(of: request.id), index > anchor
+  {
+    let row = Array(nodes.suffix(16))[index]
+    let window = candidates[0].0
+    if marker(row) == request.id, !css(row, "self"), string(row, "AXTitle") == alias,
+      let body = replyBody(row, window: window),
+      marker(row) == request.id, marker(list) == stream, !css(row, "self"),
+      string(row, "AXTitle") == alias,
+      let (_, _, verifiedList) = candidate(window, alias: alias), CFEqual(verifiedList, list),
+      let last = CGSessionCopyCurrentDictionary() as? [String: Any],
+      last["CGSSessionScreenIsLocked"] as? Bool != true,
+      last["kCGSessionOnConsoleKey"] as? Bool != false
+    {
+      meta["reply"] = ["id": request.id, "body": body]
+    }
+  }
   emit("visible", meta)
 }
 run()

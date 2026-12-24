@@ -1,6 +1,6 @@
 # WeChat Dot Assistant
 
-[简体中文](README.md) · [Download v1.0.0](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.0.0) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+[简体中文](README.md) · [Download v1.1.0](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.1.0) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 [![CI](https://github.com/Lv-JY/wechat-dot-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/Lv-JY/wechat-dot-assistant/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-13775c)](LICENSE)
@@ -31,9 +31,9 @@ Run this command in Terminal on your Mac. The installer selects your processor, 
 curl -fsSL --retry 3 https://raw.githubusercontent.com/Lv-JY/wechat-dot-assistant/main/install.sh | /bin/bash
 ```
 
-The command uses the [installer on the main branch](install.sh). It retries interrupted ZIP downloads and can resume them within the same run. Both download sources are on GitHub. For a fixed version, download the [original v1.0.0 installer](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/install.sh).
+The command uses the [installer on the main branch](install.sh). It retries interrupted ZIP downloads and can resume them within the same run. Both download sources are on GitHub. For a fixed version, download the [original v1.1.0 installer](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/install.sh).
 
-For manual installation, download the [Apple silicon ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/wechat-dot-assistant-1.0.0-macos-arm64.zip) or [Intel ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/wechat-dot-assistant-1.0.0-macos-x64.zip), check it against [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/SHA256SUMS), extract it and double-click `Install.command`.
+For manual installation, download the [Apple silicon ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/wechat-dot-assistant-1.1.0-macos-arm64.zip) or [Intel ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/wechat-dot-assistant-1.1.0-macos-x64.zip), check it against [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/SHA256SUMS), extract it and double-click `Install.command`.
 
 > The app uses an ad hoc signature. Apple has not notarized it. If macOS blocks it, verify the source or follow the [source build instructions](CONTRIBUTING.md). Before upgrading, stop the service and quit the old panel. Start the service again after installation. Pairing and preferences live outside the app. Upgrading keeps existing consent settings.
 
@@ -62,10 +62,16 @@ Select the desired scope in 功能设置, **refresh the plugin tools in ChatGPT*
 | --- | --- | --- |
 | Dot 消息同步 | Proactive reminders, progress and results with summaries of up to 360 UTF-16 units | [Updates only](docs/dot-sync.txt) |
 | 同时同步普通私聊 | Adds ordinary answers, follow-ups and outcomes after confirmation. Long answers are split. Sensitive updates get a placeholder. | [Private replies](docs/dot-all.txt) |
+| 完整私聊同步 | Preserves email drafts, amounts, ordinary links, approval requests and outcomes. Attempts to mask credentials before splitting text. | [Full text](docs/dot-full.txt) |
 
-Content delivery depends on Dot calling `wechat_dot_notify`. Your messages and old conversations are excluded. Synced text becomes part of your WeChat history. Keep approvals in ChatGPT. Filters can miss sensitive information, so never submit secrets to the tool.
+The main route depends on Dot calling `wechat_dot_notify`. Your messages and old conversations are excluded. **Full text can put drafts, addresses, amounts and other personal information into your WeChat history.** Enable it only if you trust both accounts and devices. Approve actions in ChatGPT. Filters can miss credentials, so never submit passwords, one-time codes or keys to the tool.
 
-Optional backup alerts are under 更多操作 → 开启 Dot 备用提醒. Enter the exact Dot name. After each service start, open the private Dot conversation on the Mac and display its latest message. When the reader detects a new reply or an increase in the verified Dot button’s unread count, it allows about half a minute for the tool call. If it cannot match a call, it tries to send one **content-free alert**. It checks interface markers without reading the private message body. Bursts may be combined. Locks, closed windows, layout changes and delays can cause missed or duplicate alerts.
+For optional backup delivery, open 更多操作 → 开启 Dot 备用提醒 and enter the exact Dot name. After restarting the service or ChatGPT, open that private conversation on the Mac and leave it at the latest message. If a new reply has no matching tool call after about half a minute, the reader uses the option you selected.
+
+- **Alert only** is the default. It checks interface markers and sends a content-free alert. An unread badge alone can only produce an alert.
+- **Copy a missed reply** requires full mode and a separate checkbox. The Mac briefly reads a verified new reply from that Dot. It tries to mask credentials before adding stable text to the encrypted delivery queue. To change an existing alert-only configuration, disable the watcher and enable it again.
+
+Locks, closed windows, layout changes and delays can cause missed, partial or duplicate updates. Upgrading never enables full text or backup reading automatically.
 
 ## ClawBot commands
 

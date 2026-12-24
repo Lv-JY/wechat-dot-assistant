@@ -61,6 +61,13 @@
 3. 在 ChatGPT 私聊要求 Dot 回答一句不含隐私的内容，核对 `mcp.notify.calls`、`queued`、`dotSync.total` 的增量。若备用识别有效，`activity.detected`、`covered` 应各增加一次，`alerts` 不应增加。等待至少 40 秒，核实本人微信只收到一条，待办数量不变。
 4. 故障测试使用 `test/activity.test.mjs` 中的模拟消息行和未读计数。覆盖重排、重复、窗口切换、配对变化、授权撤销、延迟和主工具缺失。不应使用真实敏感消息验证脱敏。
 
+### 完整正文与备用读取
+
+1. 仅在测试配对中开启 `npm run dot-sync -- full`。刷新工具并核对[完整私聊说明](dot-full.txt)。原有仅提示的备用检测不应自动取得读取正文的权限。
+2. 用虚构的活动邮件草稿、金额和 `https://example.org/club` 验证正文分段、顺序和去重。请勿使用真实凭据。仅在离线测试里模拟口令、登录链接和编号。核对状态及诊断输出不含原文。
+3. 单独开启 `npm run dot-watch -- text 小助手`，核实首帧、本人发言、未读数、窗口变化和已送达的回复不触发正文复制。新回复的内容稳定且工具未覆盖时，`activity.copied` 和 `dotSync.fallback` 应有增量。关闭备用读取后，未发送的备用副本应取消。
+4. `test/full-sync.test.mjs` 使用独立的模拟配对、界面和微信接口，检查正文筛选、权限撤销、长文、重复调用、主通道延迟和存储隔离。
+
 ## 7. 安装包验收
 
 在 Mac 运行 `npm run package` 和 `npm run test:install`，检查两个安装包的签名、架构、运行时、校验文件及隐私隔离。测试在临时 HOME 下安装当前架构，拒绝损坏的归档和同名符号链接，再通过 `Install.command` 升级，核对测试配置和设备密钥保持原样。CI 另在 Intel Mac 下载同一份构建产物测试。

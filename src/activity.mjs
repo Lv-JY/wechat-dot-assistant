@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { queueActivity, watchConfig } from './notices.mjs';
+import { queueActivity, queueActivityText, watchConfig } from './notices.mjs';
+import { fullLimit } from './full-text.mjs';
 
 const states = new Set([
   'screen_locked',
@@ -22,7 +23,7 @@ function visible(f) {
   return (
     f?.state === 'visible' &&
     typeof f.session === 'string' &&
-    /^\d+\.\d+$/u.test(f.session) &&
+    /^\d+\.(?:\d+\.)?\d+$/u.test(f.session) &&
     Array.isArray(f.ids) &&
     f.ids.length > 0 &&
     f.ids.length <= 16 &&
@@ -35,16 +36,16 @@ function visible(f) {
   );
 }
 
-export function scanActivity(alias) {
+export function scanActivity(alias, request = null) {
   return new Promise((resolve) => {
     const child = execFile(
       fileURLToPath(new URL('../.build/dot-activity', import.meta.url)),
-      [],
+      request ? ['--new-reply'] : [],
       {
         encoding: 'utf8',
         timeout: 3500,
         killSignal: 'SIGKILL',
-        maxBuffer: 4096,
+        maxBuffer: request ? 160000 : 4096,
         env: { LANG: 'zh_CN.UTF-8' },
       },
       (error, data) => {
@@ -58,16 +59,23 @@ export function scanActivity(alias) {
       },
     );
     child.stdin.on('error', () => {});
-    child.stdin.end(alias + '\n');
+    child.stdin.end(alias + '\n' + (request ? JSON.stringify(request) + '\n' : ''));
   });
 }
 
-// Only ephemeral accessibility IDs are used. Losing the window, seeing a new
-// process, or losing the previous tail establishes a baseline without replay.
+function anchored(frame, entry) {
+  if (!entry.id || frame?.session !== entry.session || !frame.incoming.includes(entry.id)) return false;
+  const anchor = frame.ids.indexOf(entry.anchor);
+  return anchor >= 0 && frame.ids.indexOf(entry.id) > anchor;
+}
+
+// Start with metadata only. A body request requires its own opt-in, two
+// sightings of a new incoming row and a continuously anchored private window.
 export class DotActivity {
-  constructor(db, scan = scanActivity) {
+  constructor(db, scan = scanActivity, now = Date.now) {
     this.db = db;
     this.scan = scan;
+    this.now = now;
     this.reset(null);
   }
   reset(key) {
@@ -99,8 +107,9 @@ export class DotActivity {
     }
     this.busy = true;
     try {
-      const f = await this.scan(opt.alias);
-      if (watchConfig(this.db.home)?.key === opt.key) this.observe(f, Date.now());
+      const request = this.requestFor(opt, this.now());
+      const f = await this.scan(opt.alias, request);
+      if (watchConfig(this.db.home)?.key === opt.key) this.observe(f, this.now(), request);
       else this.reset(null);
     } catch {
       this.metrics.state = 'unavailable';
@@ -110,13 +119,22 @@ export class DotActivity {
       this.busy = false;
     }
   }
-  observe(f, now) {
+  requestFor(opt, now) {
+    if (!opt.text || opt.key !== this.key || now < this.last || now - this.last >= 13500) return null;
+    this.matchCalls(opt, now);
+    const item = this.pending.find((e) => now - e.at >= 16000 && anchored(this.prev, e));
+    if (!item) return null;
+    const { session, anchor, id } = item;
+    return { session, anchor, id };
+  }
+  observe(f, now, request = null) {
     const opt = watchConfig(this.db.home);
     if (!opt) {
       this.reset(null);
       return;
     }
     if (opt.key !== this.key) this.reset(opt.key);
+    this.metrics.text = opt.text;
     const open = visible(f);
     // A badge must belong to the very same button verified with the Dot
     // controls and exact private profile in this service session.
@@ -141,17 +159,17 @@ export class DotActivity {
         const stable = prev.ids.slice(-overlap).every((id, j) => id === f.ids[i + 1 - overlap + j]);
         if (stable) {
           for (const entry of this.candidates) {
-            if (entry.session === f.session && f.incoming.includes(entry.id)) this.add(entry.at);
+            if (entry.session === f.session && f.incoming.includes(entry.id)) this.add(entry);
           }
           for (const id of f.ids.slice(i + 1)) {
             if (f.incoming.includes(id) && id > Math.max(...prev.ids))
-              candidates.push({ at: now, id, session: f.session });
+              candidates.push({ at: now, id, session: f.session, anchor: prev.ids.at(-1) });
           }
         }
       }
     } else if (badge && prev?.pin === f.pin && Number.isInteger(prev.unread)) {
       for (const entry of this.candidates) {
-        if (entry.pin === f.pin && f.unread >= entry.count) this.add(entry.at);
+        if (entry.pin === f.pin && f.unread >= entry.count) this.add(entry);
       }
       if (f.unread > prev.unread) candidates.push({ pin: f.pin, count: f.unread, at: now });
     }
@@ -160,42 +178,82 @@ export class DotActivity {
       ? {
           session: f.session,
           ids: [...f.ids],
+          incoming: [...f.incoming],
           ...(validBadge(f) ? { pin: f.pin, unread: f.unread } : {}),
         }
       : badge
         ? { pin: f.pin, unread: f.unread }
         : null;
     this.candidates = candidates;
-    this.flush(opt, now);
+    for (const entry of this.pending) {
+      if (!prev || !anchored(this.prev, entry)) delete entry.id;
+    }
+    this.flush(opt, now, request, f?.reply);
   }
-  add(at) {
+  add(entry) {
     this.metrics.detected++;
-    this.pending.push(at);
+    this.pending.push(entry);
   }
-  flush(opt, now) {
-    // Allow the primary tool to arrive before or after the UI. Collapse a
-    // burst of missed updates into one generic alert, never a guessed summary.
-    this.pending = this.pending.filter((at) => now >= at && now - at < 120000);
+  matchCalls(opt, now) {
+    this.pending = this.pending.filter(({ at }) => now >= at && now - at < 120000);
     if (!this.pending.length) return;
     const rows = this.db.all(
       "SELECT id,created FROM outgoing WHERE id GLOB ? AND created>=? AND status IN ('queued','sending','accepted','submitted','uncertain') AND id NOT GLOB '*:watch-*' ORDER BY created,rowid",
       opt.scope + '*',
-      this.pending[0] - 45000,
+      this.pending[0].at - 45000,
     );
     const calls = new Map(rows.map((r) => [r.id.split(':')[2], r.created]));
     this.used = new Set([...this.used].filter((id) => calls.has(id)));
-    this.pending = this.pending.filter((at) => {
+    this.pending = this.pending.filter(({ at }) => {
       const match = [...calls].find(([id, t]) => !this.used.has(id) && t >= at - 45000 && t <= now);
       if (!match) return true;
       this.used.add(match[0]);
       this.metrics.covered++;
       return false;
     });
-    if (this.pending.length && now - this.pending[0] >= 24000 && now - this.lastAlert >= 30000) {
+  }
+  flush(opt, now, request, reply) {
+    this.matchCalls(opt, now);
+    if (!this.pending.length) return;
+    if (opt.text && request && reply?.id === request.id) {
+      const entry = this.pending.find(
+        (e) => e.id === request.id && e.session === request.session && e.anchor === request.anchor,
+      );
+      if (
+        entry &&
+        anchored(this.prev, entry) &&
+        typeof reply.body === 'string' &&
+        reply.body.trim() &&
+        reply.body.length <= fullLimit
+      ) {
+        const digest = this.db.home.digest('visible:' + reply.body);
+        // Never keep a copy of streamed text across samples.
+        if (entry.digest !== digest) {
+          entry.digest = digest;
+          entry.stableAt = now;
+        } else if (now - entry.stableAt >= 3500 && now - entry.at >= 24000) {
+          try {
+            const result = queueActivityText(this.db, opt.key, reply.body, now);
+            if (result.duplicate) this.metrics.covered++;
+            else {
+              this.metrics.alerts++;
+              this.metrics.copied = (this.metrics.copied || 0) + 1;
+            }
+            this.pending = this.pending.filter((e) => e !== entry);
+          } catch (error) {
+            if (error.message !== 'rate_limited') delete entry.id;
+          }
+        }
+      }
+    }
+    // An unread badge never authorizes reading a message. A closed window,
+    // missing row or unstable stream can only produce a content-free alert.
+    const generic = (e) => !opt.text || !e.id || now - e.at >= 60000;
+    if (this.pending.some((e) => generic(e) && now - e.at >= 24000) && now - this.lastAlert >= 30000) {
       queueActivity(this.db, this.key, now);
       this.metrics.alerts++;
       this.lastAlert = now;
-      this.pending = [];
+      this.pending = this.pending.filter((e) => !generic(e));
     }
   }
 }

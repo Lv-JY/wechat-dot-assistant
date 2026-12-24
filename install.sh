@@ -4,7 +4,7 @@
 set -euo pipefail
 umask 077
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-version='1.0.0'
+version='1.1.0'
 sha_arm64=''
 sha_x64=''
 repo='Lv-JY/wechat-dot-assistant'

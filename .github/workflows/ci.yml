@@ -92,12 +92,12 @@ jobs:
           bash scripts/test-install.sh
 
   publish:
-    name: Publish and verify v1.0.0
+    name: Publish and verify v1.1.0
     needs: [verify, intel]
     if: >-
       github.repository == 'Lv-JY/wechat-dot-assistant' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.event.head_commit.message == 'Release v1.0.0'
+      github.event.head_commit.message == 'Release v1.1.0'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -114,14 +114,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(jq -r .version package.json)" = 1.0.0
+          test "$(jq -r .version package.json)" = 1.1.0
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          cd dist/v1.0.0
+          cd dist/v1.1.0
           sha256sum --check --strict SHA256SUMS
           test "$(wc -l < SHA256SUMS)" = 3
           test -s install.sh
           for arch in arm64 x64; do
-            file="wechat-dot-assistant-1.0.0-macos-$arch.zip"
+            file="wechat-dot-assistant-1.1.0-macos-$arch.zip"
             grep -Fq "sha_$arch='$(sha256sum "$file" | cut -d ' ' -f1)'" install.sh
           done
       - name: Create the release once and download the public files for verification
@@ -130,19 +130,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v1.0.0
+          tag=v1.1.0
           dir="dist/$tag"
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --latest --title 'v1.0.0 · 微信待办助手 / WeChat Dot Assistant' \
-              --notes-file docs/releases/v1.0.0.md \
+              --latest --title 'v1.1.0 · 微信待办助手 / WeChat Dot Assistant' \
+              --notes-file docs/releases/v1.1.0.md \
               "$dir/install.sh" "$dir/SHA256SUMS" \
-              "$dir/wechat-dot-assistant-1.0.0-macos-arm64.zip" \
-              "$dir/wechat-dot-assistant-1.0.0-macos-x64.zip"
+              "$dir/wechat-dot-assistant-1.1.0-macos-arm64.zip" \
+              "$dir/wechat-dot-assistant-1.1.0-macos-x64.zip"
           fi
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,assets \
-            | jq -e '.tagName == "v1.0.0" and (.isDraft | not) and (.isPrerelease | not) and (.assets | length) == 4'
+            | jq -e '.tagName == "v1.1.0" and (.isDraft | not) and (.isPrerelease | not) and (.assets | length) == 4'
           output="$(mktemp -d "$RUNNER_TEMP/published.XXXXXXXX")"
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$output"
           cmp "$dir/SHA256SUMS" "$output/SHA256SUMS"

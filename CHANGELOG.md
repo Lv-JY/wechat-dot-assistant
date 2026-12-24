@@ -1,11 +1,15 @@
 # 更新日志 · Changelog
 
-## 主分支 · Unreleased
+## 1.1.0 · 2026-12-24
 
-- 安装脚本在一次运行内可续传中断的 ZIP 下载，使用 GitHub 的两个官方地址和固定校验值。已发布的 v1.0.0 文件保持原样。
+- 新增可单独开启的完整私聊同步。邮件草稿、金额和普通链接可以保留在本人微信，发送前尝试遮盖凭据。原有普通同步及微信预览筛选保持不变。
+- 可另行允许在本机检查指定 Dot 的新回复正文。仅在新回复稳定且主通道未覆盖时尝试补发。仅有未读标记时只发提示。
+- 安装脚本在一次运行内可续传中断的 ZIP 下载，并显示下载进度。已发布的 v1.0.0 文件保持原样。
 - 延长 CI 测试和 Mac 构建的超时时间，增加安装脚本的离线故障测试。
 
-- The installer can resume interrupted ZIP downloads in the same run, using two GitHub endpoints and pinned checksums. The published v1.0.0 assets are unchanged.
+- Added opt-in full text for private Dot messages with local credential masking. Existing sync settings and preview filters stay unchanged.
+- Added separate permission to copy verified new replies after missed tool calls. Unread counts can only trigger content-free alerts.
+- The installer can resume interrupted ZIP downloads in the same run and show progress. The published v1.0.0 assets are unchanged.
 - Extended CI timeouts for tests and Mac builds and added offline tests for download failures.
 
 ## 1.0.0 · 2026-12-24

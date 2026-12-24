@@ -19,6 +19,8 @@ struct Snapshot {
   var notices: Fields { values["dotSync"] as? Fields ?? [:] }
   var activity: Fields { values["activity"] as? Fields ?? [:] }
   var watching: Bool { activity["enabled"] as? Bool == true }
+  var fullSync: Bool { notices["mode"] as? String == "full" }
+  var privateSync: Bool { fullSync || notices["mode"] as? String == "all" }
   var watchHint: String {
     switch activity["state"] as? String {
     case "visible": return "已识别私聊窗口"
@@ -156,25 +158,30 @@ private struct Tile: View {
   @Published var options = false
   @Published var watchSheet = false
   @Published var watchName = ""
+  @Published var watchText = false
   @Published fileprivate var selected: Feature?
   func promptForAccessibility() {
     let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
     let granted = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     note = granted ? "当前应用已获授权。请稍候，监听器会重试。" : "请在 macOS 辅助功能设置中核对此应用。你可以随时撤销授权。"
   }
-  func copyPrompt(sync: Bool = false, chat: Bool = false, all: Bool = false) {
+  func copyPrompt(sync: Bool = false, chat: Bool = false, all: Bool = false, full: Bool = false) {
     do {
       let text = try String(
         contentsOf: serviceDir.appendingPathComponent(
-          all
-            ? "docs/dot-all.txt"
-            : chat ? "docs/dot-chat.txt" : sync ? "docs/dot-sync.txt" : "docs/dot-instructions.txt"),
+          full
+            ? "docs/dot-full.txt"
+            : all
+              ? "docs/dot-all.txt"
+              : chat
+                ? "docs/dot-chat.txt" : sync ? "docs/dot-sync.txt" : "docs/dot-instructions.txt"),
         encoding: .utf8)
       let board = NSPasteboard.general
       board.clearContents()
       if board.setString(text, forType: .string) {
         note =
-          (all ? "本人私聊同步说明" : chat ? "连续对话说明" : sync ? "主动同步说明" : "订阅说明") + "已复制，请粘贴到你自己的 Dot 聊天。"
+          (full ? "完整私聊同步说明" : all ? "本人私聊同步说明" : chat ? "连续对话说明" : sync ? "主动同步说明" : "订阅说明")
+          + "已复制，请粘贴到你自己的 Dot 聊天。"
       }
     } catch { note = "读取说明失败，请检查本机安装。" }
   }
@@ -183,9 +190,9 @@ private struct Tile: View {
     if let value = setting {
       guard data.active,
         (action == "scope" && ["counts-only", "all-filtered"].contains(value))
-          || (action == "dot-sync" && value == "all")
-          || (action == "dot-watch" && ["on", "off"].contains(value)
-            && data.notices["mode"] as? String == "all")
+          || (action == "dot-sync" && ["all", "full"].contains(value))
+          || (action == "dot-watch" && ["on", "off"].contains(value) && data.privateSync)
+          || (action == "dot-watch" && value == "text" && data.fullSync)
           || (["chat", "projects", "dot-sync"].contains(action) && ["on", "off"].contains(value))
       else { return }
     } else if !["start", "stop", "restart", "sample", "pair", "setup"].contains(action) {
@@ -219,7 +226,7 @@ private struct Tile: View {
     p.standardOutput = pipe
     if let setting {
       p.arguments = ["scripts/" + action + ".mjs", setting]
-      if action == "dot-watch" && setting == "on" {
+      if action == "dot-watch" && ["on", "text"].contains(setting) {
         guard watchName.range(of: #"^\p{L}{1,18}$"#, options: .regularExpression) != nil else {
           return
         }
@@ -305,11 +312,17 @@ private struct Feature: Identifiable {
   let available: Bool
   var action: String { enabled ? "关闭" : "开启" }
   var value: String {
+    if id == "full" { return enabled ? "all" : "full" }
     if id == "all" { return enabled ? "on" : "all" }
     if id == "scope" { return enabled ? "counts-only" : "all-filtered" }
     return enabled ? "off" : "on"
   }
   var confirmation: String {
+    if id == "full" {
+      return enabled
+        ? "恢复普通私聊同步，停用备用提醒并取消尚未发送的旧同步消息。请刷新插件并更新 Dot 指令。"
+        : "邮件草稿、金额、地址、普通网址和审批说明会留在微信中。程序尽量遮盖凭据，可能漏判。请仅在可信的个人连接上开启。审批仍在 ChatGPT 完成。此开关不会读取 Mac 私聊正文。"
+    }
     if id == "all" && enabled { return "恢复为只同步主动提醒、进展和结果，同时停用备用提醒。请更新 Dot 指令，已发送的信息无法撤回。" }
     if id == "scope" {
       let choice =
@@ -343,9 +356,13 @@ struct FeatureSettings: View {
         enabled: d.notices["enabled"] as? Bool == true, available: paired),
       Feature(
         id: "all", icon: "text.bubble", title: "同时同步普通私聊",
-        detail: "包含 Dot 在 ChatGPT 的新回答和追问。敏感内容仅提示。同步后将保留在微信中。需刷新工具并更新 Dot 指令。",
-        enabled: d.notices["mode"] as? String == "all",
+        detail: "包含 Dot 在 ChatGPT 的新回答和追问。默认敏感内容仅作提示。需刷新工具并更新 Dot 指令。",
+        enabled: d.privateSync,
         available: d.notices["enabled"] as? Bool == true),
+      Feature(
+        id: "full", icon: "doc.plaintext", title: "完整私聊同步",
+        detail: "保留草稿、金额和普通链接，尽量遮盖凭据。文字会留在微信。正文补发需要另行开启。",
+        enabled: d.fullSync, available: d.privateSync),
       Feature(
         id: "projects", icon: "folder", title: "Codex 项目查询",
         detail: "需先开启连续对话。本人明确发文字询问时，提供可见的活跃项目名和状态。",
@@ -389,8 +406,11 @@ struct FeatureSettings: View {
       }.padding(.horizontal, 16)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 13))
       HStack(spacing: 12) {
-        Text(control.note.isEmpty ? "先配对微信。各项 Dot 说明在主面板的“更多操作”里。" : control.note)
-          .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
+        Text(
+          control.note.isEmpty
+            ? (control.data.online ? "在主面板的“更多操作”中复制对应的 Dot 说明。" : "先配对微信，再按需要开启功能。") : control.note
+        )
+        .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
         Spacer()
         Button("完成") { dismiss() }.keyboardShortcut(.defaultAction).disabled(control.busy)
       }
@@ -399,7 +419,8 @@ struct FeatureSettings: View {
         Alert(
           title: Text(item.action + item.title + "？"), message: Text(item.confirmation),
           primaryButton: .default(Text(item.id == "scope" ? "保存并重启" : item.action)) {
-            control.run(item.id == "all" ? "dot-sync" : item.id, setting: item.value)
+            control.run(
+              ["all", "full"].contains(item.id) ? "dot-sync" : item.id, setting: item.value)
           }, secondaryButton: .cancel(Text("取消")))
       }
   }
@@ -494,8 +515,9 @@ struct ControlPanel: View {
           }
           if d.notices["enabled"] as? Bool == true {
             HStack {
-              Text(d.notices["mode"] as? String == "all" ? "Dot 本人私聊同步" : "Dot 主动通知").fontWeight(
-                .medium)
+              Text(d.fullSync ? "Dot 完整私聊同步" : d.privateSync ? "Dot 本人私聊同步" : "Dot 主动通知")
+                .fontWeight(
+                  .medium)
               Spacer()
               if d.count(d.notices, "total") > 0 {
                 Text("已收到 \(d.count(d.notices,"total")) 条 · 排队 \(d.count(d.notices,"queued")) 条")
@@ -506,7 +528,8 @@ struct ControlPanel: View {
           }
           if d.watching {
             HStack {
-              Text("Dot 备用提醒").fontWeight(.medium)
+              Text(d.activity["text"] as? Bool == true ? "Dot 正文补发" : "Dot 备用提醒").fontWeight(
+                .medium)
               Spacer()
               Text("\(d.watchHint) · 已补充 \(d.count(d.activity,"alerts")) 条")
             }.font(.system(size: 12)).foregroundStyle(.secondary)
@@ -526,12 +549,14 @@ struct ControlPanel: View {
             Button("复制 Dot 连续对话说明") { control.copyPrompt(chat: true) }
             Button("复制 Dot 主动同步说明") { control.copyPrompt(sync: true) }
             Button("复制 Dot 本人私聊同步说明") { control.copyPrompt(all: true) }
-            if d.notices["mode"] as? String == "all" {
+            Button("复制 Dot 完整私聊说明") { control.copyPrompt(full: true) }.disabled(!d.fullSync)
+            if d.privateSync {
               Button(d.watching ? "关闭 Dot 备用提醒" : "开启 Dot 备用提醒…") {
                 if d.watching {
                   control.run("dot-watch", setting: "off")
                 } else {
                   control.watchName = ""
+                  control.watchText = false
                   control.watchSheet = true
                 }
               }.disabled(!d.active)
@@ -580,14 +605,18 @@ struct ControlPanel: View {
       .sheet(isPresented: $control.watchSheet) {
         VStack(alignment: .leading, spacing: 16) {
           Text("开启 Dot 备用提醒").font(.title2.bold())
-          Text("仅用辅助功能检查指定 Dot 的私聊新消息标记和未读数。若约半分钟内未检测到同步调用，会给本人微信发送不含正文的提示。识别和去重可能有误。")
+          Text("默认只检查指定 Dot 的私聊新消息标记和未读数。若约半分钟内没有对应的同步调用，向本人微信发送提示。识别和去重可能有误。")
           TextField("Dot 的准确名称，限 1–18 个汉字或字母", text: $control.watchName)
+          if d.fullSync {
+            Toggle("允许本机读取漏推的新回复并补发正文", isOn: $control.watchText)
+            Text("只处理启用后确认来自指定 Dot 的新回复。过滤后的正文会进入本机加密队列和微信记录。只有未读标记时仍只发提示。").font(.callout)
+          }
           Text("开启或重启后，请在 Mac 的 ChatGPT 中打开一次该私聊并停在末尾。").foregroundStyle(.secondary)
           HStack {
             Spacer()
             Button("取消") { control.watchSheet = false }.keyboardShortcut(.cancelAction)
             Button("开启") {
-              control.run("dot-watch", setting: "on")
+              control.run("dot-watch", setting: d.fullSync && control.watchText ? "text" : "on")
               control.watchSheet = false
             }.disabled(
               control.watchName.range(of: #"^\p{L}{1,18}$"#, options: .regularExpression) == nil)

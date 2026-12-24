@@ -1,6 +1,6 @@
 # 微信待办助手
 
-[English](README.en.md) · [下载 v1.0.0](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.0.0) · [配置指南](docs/setup.md) · [安全与隐私](SECURITY.md) · [更新日志](CHANGELOG.md)
+[English](README.en.md) · [下载 v1.1.0](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.1.0) · [配置指南](docs/setup.md) · [安全与隐私](SECURITY.md) · [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/Lv-JY/wechat-dot-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/Lv-JY/wechat-dot-assistant/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-13775c)](LICENSE)
@@ -31,9 +31,9 @@
 curl -fsSL --retry 3 https://raw.githubusercontent.com/Lv-JY/wechat-dot-assistant/main/install.sh | /bin/bash
 ```
 
-命令使用[主分支安装脚本](install.sh)。同一次安装中，ZIP 下载中断后会自动重试，支持断点续传，备用下载地址也来自 GitHub。需要固定版本时可下载 [v1.0.0 原版脚本](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/install.sh)。
+命令使用[主分支安装脚本](install.sh)。同一次安装中，ZIP 下载中断后会自动重试，支持断点续传，备用下载地址也来自 GitHub。需要固定版本时可下载 [v1.1.0 原版脚本](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/install.sh)。
 
-也可以手动下载 [Apple 芯片版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/wechat-dot-assistant-1.0.0-macos-arm64.zip) / [Intel 版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/wechat-dot-assistant-1.0.0-macos-x64.zip)，对照 [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/SHA256SUMS) 验证后解压，双击 `Install.command`。
+也可以手动下载 [Apple 芯片版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/wechat-dot-assistant-1.1.0-macos-arm64.zip) / [Intel 版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/wechat-dot-assistant-1.1.0-macos-x64.zip)，对照 [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/SHA256SUMS) 验证后解压，双击 `Install.command`。
 
 > 应用使用本地签名，未经 Apple 公证。若系统拦截，请先核对下载来源，或按[源码指南](docs/setup.md)自行构建。升级前请停掉服务并退出旧面板，装好后重新启动。配对和本机数据单独保存，升级不会自动开启新权限。
 
@@ -62,10 +62,16 @@ wxd="$HOME/Applications/微信待办助手.app/Contents/Resources/service/wxd"
 | --- | --- | --- |
 | Dot 消息同步 | 主动提醒、进展、结果，最多 360 个 UTF-16 代码单元 | [主动同步](docs/dot-sync.txt) |
 | 同时同步普通私聊 | 再加普通答复、追问和确认后的执行结果。长文分段，敏感事项只提示回 ChatGPT | [本人私聊同步](docs/dot-all.txt) |
+| 完整私聊同步 | 另行开启后，尽量保留邮件草稿、金额、普通链接、确认请求和结果。先遮盖凭据再分段 | [完整私聊说明](docs/dot-full.txt) |
 
-同步依赖 Dot 调用 `wechat_dot_notify`。不会补发历史或转发你的发言。已发到微信的文字会留在聊天记录中。审批仍回 ChatGPT 处理。过滤可能漏判，请勿发送私密内容。
+主通道依赖 Dot 调用 `wechat_dot_notify`。不会补发历史或转发你的发言。**完整模式会让草稿、地址、金额等个人信息留在微信聊天记录中。** 仅在信任两端账号和设备时开启。审批仍回 ChatGPT 处理。过滤可能漏判，请勿向工具提交密码、验证码或密钥。
 
-可另选「更多操作 → 开启 Dot 备用提醒」。输入 Dot 的准确名称。服务每次启动后，在 Mac 的 ChatGPT 里打开一次该私聊并停在末尾。若识别到新回复或同一窗口内该 Dot 专用入口的未读数增加，约半分钟内又没匹配到同步调用，助手会尝试发一条**不含正文的提示**。连续更新可能合并。备用检测只核对界面标记，不读取私聊正文。窗口关闭、锁屏、界面变化和网络延迟都可能造成漏报或重复。
+可另选「更多操作 → 开启 Dot 备用提醒」，输入 Dot 的准确名称。每次重启服务或 ChatGPT 后，在 Mac 打开一次该私聊并停在末尾。检测到新回复且约半分钟内没有匹配到同步调用时，有两种处理方式。
+
+- **默认仅提示**。只核对界面标记，发一条不含正文的提示。只有未读数时也只发提示。
+- **补发正文**。仅在完整模式另行勾选后，才会临时读取已核实的该 Dot 私聊新回复。正文稳定后经过本机遮盖，进入加密发送队列。如果已开仅提示，可先关闭再重新选择。
+
+窗口关闭、锁屏、界面变化和网络延迟可能导致漏推、内容不全或重复。升级不会自动打开完整模式或正文补发。详见[配置指南](docs/setup.md)。
 
 ## 在 ClawBot 里使用
 

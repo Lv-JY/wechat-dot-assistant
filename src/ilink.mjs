@@ -1,14 +1,14 @@
 import { ownerCommand, localCommand } from './commands.mjs';
 import { chatScope, chatTopic, inputLimit } from './conversation.mjs';
 import { directProjectText, projectSnapshot } from './projects.mjs';
-import { currentNotice } from './notices.mjs';
+import { currentNotice, validFullNotice } from './notices.mjs';
 // Personal text-only iLink channel. The recipient is fixed at QR pairing.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { category } from './privacy.mjs';
 
 const base = 'https://ilinkai.weixin.qq.com';
-const baseInfo = { channel_version: '3.0.0/wechat-dot-assistant', bot_agent: 'WeChatDot/1.0.0' };
+const baseInfo = { channel_version: '3.0.0/wechat-dot-assistant', bot_agent: 'WeChatDot/1.1.0' };
 function trustedBase(input) {
   const url = new URL(input || base);
   if (
@@ -288,7 +288,10 @@ export class Weixin {
   }
   async send(item) {
     const c = this.credential;
-    if (!c || category({ name: '提醒', body: item.text }) !== 'eligible') return 'rejected';
+    if (!c) return 'rejected';
+    if (item.id.startsWith('dot:') && item.id.includes(':full-')) {
+      if (item.context || !validFullNotice(this.home, item.id, item.text, c)) return 'rejected';
+    } else if (category({ name: '提醒', body: item.text }) !== 'eligible') return 'rejected';
     let prefix = '[微信待办] ';
     if (item.id.startsWith('chat:')) {
       const [index, total] = item.id.split(':').at(-1).split('-');
