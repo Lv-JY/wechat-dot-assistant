@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "安全与隐私 / Security and privacy"
+    url: https://github.com/Lv-JY/wechat-dot-assistant/blob/main/SECURITY.md
+    about: "安全问题请先阅读报告指南。Read the reporting guidance before sharing any details."

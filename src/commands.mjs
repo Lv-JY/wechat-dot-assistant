@@ -66,11 +66,39 @@ export function ownerCommand(db, id, text, created, now = Date.now(), channels =
       if (state.dotSync?.enabled) {
         const sync = state.dotSync;
         lines.push(
-          'Dot 主动通知入口已开，收到 ' +
+          (sync.mode === 'all' ? 'Dot 本人私聊同步已开，收到 ' : 'Dot 主动通知入口已开，收到 ') +
             shortCount(sync.total) +
             ' 条，排队 ' +
             shortCount(sync.queued) +
             ' 条。',
+        );
+        const n = state.notify;
+        if (state.activity?.enabled) {
+          const a = state.activity;
+          const mode =
+            a.state === 'visible'
+              ? '私聊窗口可见'
+              : a.state === 'badge'
+                ? '已识别未读标记'
+                : a.state === 'screen_locked'
+                  ? '屏幕已锁定'
+                  : '请打开指定的 Dot 私聊并停在最新位置';
+          lines.push('备用提醒 · ' + mode + '，本次已补充 ' + shortCount(a.alerts) + ' 条。');
+        }
+        lines.push(
+          n?.calls
+            ? '本次启动后调用 ' +
+                shortCount(n.calls) +
+                ' 次，排队成功 ' +
+                shortCount(n.queued) +
+                '，其中仅提示 ' +
+                shortCount(n.protected) +
+                '，重复 ' +
+                shortCount(n.duplicate) +
+                '，拒绝 ' +
+                shortCount(n.rejected) +
+                '。'
+            : '本次启动后尚未收到 Dot 同步调用。',
         );
       }
       if (p.stopped) lines.push('可在 Dot 中要求补查未处理的微信事件。');

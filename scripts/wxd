@@ -15,7 +15,7 @@ case "$cmd" in
   restart|sample) set -- "$cmd" "$@"; cmd=control ;;
   setup) cmd=configure ;;
   check) exec .build/wechat-ax --check ;;
-  status|scope|chat|projects|dot-sync|pair|soak) ;;
-  *) echo "Usage: wxd status|up|down|restart|pair|setup|sample|check|soak|scope|chat|projects|dot-sync" >&2; exit 64 ;;
+  status|scope|chat|projects|dot-sync|dot-watch|pair|soak) ;;
+  *) echo "Usage: wxd status|up|down|restart|pair|setup|sample|check|soak|scope|chat|projects|dot-sync|dot-watch" >&2; exit 64 ;;
 esac
 exec "$runtime" "scripts/$cmd.mjs" "$@"

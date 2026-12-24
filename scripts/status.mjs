@@ -66,10 +66,25 @@ try {
         status.mcp?.contextReads || 0,
       );
     if (status.projectLookup) console.log('Codex 活跃项目 · 仅本人明确询问时读取侧栏');
+    if (status.activity?.enabled) {
+      const a = status.activity;
+      console.log(
+        'Dot 备用提醒',
+        a.state,
+        '· 发现',
+        a.detected,
+        '· 工具已覆盖',
+        a.covered,
+        '· 待核对',
+        a.waiting,
+        '· 已补充',
+        a.alerts,
+      );
+    }
     const sync = status.dotSync;
     if (sync?.enabled)
       console.log(
-        'Dot 主动通知入口已开',
+        sync.mode === 'all' ? 'Dot 本人私聊同步已开' : 'Dot 主动通知入口已开',
         '· 已收到',
         sync.total,
         '· 排队',
@@ -79,6 +94,21 @@ try {
         '· 最近状态',
         sync.lastState || '尚无推送',
       );
+    if (sync?.enabled) {
+      const n = status.mcp?.notify;
+      console.log(
+        '本次启动后同步调用',
+        n?.calls ?? 0,
+        '· 已排队',
+        n?.queued ?? 0,
+        '· 其中仅提示',
+        n?.protected ?? 0,
+        '· 重复',
+        n?.duplicate ?? 0,
+        '· 拒绝',
+        n?.rejected ?? 0,
+      );
+    }
     console.log(
       '最近事件',
       status.events,

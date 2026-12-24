@@ -193,3 +193,95 @@ test('local status explains an unavailable sidebar and disconnected cloud withou
   assert.match(reply.text, /主动通知入口已开/);
   assert.doesNotMatch(reply.text, /Dot 已连接|会议白板/);
 });
+
+test('expanded mode is local, explicit, pairing-bound, and preserves older update-only settings', async (t) => {
+  const { home, db, mcp, call } = fixture(t);
+  configureNotices(home, true);
+  const limited = noticeScope(home);
+  const tools = async () => (await mcp.dispatch('tools/list', {})).tools.at(-1).inputSchema.properties;
+  assert.equal(noticeState(db).mode, 'updates');
+  assert.equal((await tools()).kind.enum.includes('reply'), false);
+  await assert.rejects(call({ ...args, kind: 'reply' }), { code: -32602 });
+  configureNotices(home, 'all');
+  assert.equal(noticeScope(home), limited);
+  assert.equal(noticeState(db).mode, 'all');
+  assert.equal((await tools()).kind.enum.includes('reply'), true);
+  for (const kind of ['reply', 'question', 'result', 'progress', 'reminder']) {
+    const r = await call({ ...args, noticeKey: kind, kind });
+    assert.equal(r.structuredContent.duplicate, false);
+    assert.equal(r.structuredContent.protected, false);
+  }
+  assert.equal(noticeState(db).total, 5);
+  assert.equal(
+    (await call({ ...args, kind: 'reply', noticeKey: 'reply' })).structuredContent.duplicate,
+    true,
+  );
+  assert.equal(mcp.counts.notify.duplicate, 1);
+  assert.equal(mcp.counts.notify.queued, 5);
+  assert.equal(mcp.counts.notify.rejected, 1);
+  assert.equal(db.report().activeTasks, 0);
+  configureNotices(home, true);
+  assert.notEqual(noticeScope(home), limited);
+  assert.equal(noticeState(db).mode, 'updates');
+  assert.equal(noticeState(db).queued, 0);
+  assert.equal((await tools()).kind.enum.includes('reply'), false);
+});
+
+test('private content is replaced locally and never stored or echoed in diagnostics', async (t) => {
+  const { home, db, call, mcp } = fixture(t);
+  configureNotices(home, 'all');
+  const samples = [
+    '退款进度更新',
+    '请确认是否提交',
+    '请查看 https://example.org',
+    'team@example.org',
+    '订单号 12345678',
+    '收件人和草稿',
+    '待审批内容',
+    'Invoice 88',
+    '请回 ChatGPT 查看',
+  ];
+  for (const [index, summary] of samples.entries()) {
+    const result = await call({
+      summary,
+      kind: index === samples.length - 1 ? 'attention' : 'reply',
+      noticeKey: 'update' + index,
+    });
+    assert.equal(result.structuredContent.protected, true);
+    const msg = db.claim();
+    assert.equal(msg.text, 'Dot 提示 · ChatGPT 私聊有新消息，请回到 ChatGPT 查看。');
+    assert.doesNotMatch(
+      JSON.stringify([result, noticeState(db), mcp.counts]),
+      /退款|请确认|example|订单号|12345678|草稿|Invoice|update[0-9]/,
+    );
+    db.settle(msg.id, 'accepted');
+  }
+  assert.equal(noticeState(db).protected, samples.length);
+  assert.equal(mcp.counts.notify.protected, samples.length);
+  assert.equal(db.report().events, 0);
+});
+
+test('one long private message is split, ordered and retried only once', async (t) => {
+  const { home, db, call, c } = fixture(t);
+  configureNotices(home, 'all');
+  const sent = [];
+  const bot = new Weixin(home, db, async (_path, p) => {
+    assert.equal(p.body.msg.to_user_id, c.owner);
+    sent.push(p.body.msg.item_list[0].text_item.text);
+    return { ret: 0 };
+  });
+  bot.receive(incoming('hi', '/ping'));
+  await bot.flush();
+  sent.length = 0;
+  const summary = '蓝天与白云。'.repeat(850);
+  const request = { ...args, kind: 'reply', summary };
+  const result = await call(request);
+  assert.ok(result.structuredContent.parts >= 4);
+  assert.equal(noticeState(db).total, 1);
+  assert.equal((await call(request)).structuredContent.duplicate, true);
+  for (let i = 0; i < 8; i++) await bot.flush();
+  assert.equal(sent.length, result.structuredContent.parts);
+  assert.equal(sent.map((s) => s.replace(/^\[微信待办\] Dot 回复 \d+\/\d+ · /u, '')).join(''), summary);
+  assert.ok(sent.every((s) => s.length < 1400));
+  assert.equal(noticeState(db).queued, 0);
+});

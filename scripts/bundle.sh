@@ -11,11 +11,11 @@ svc="$app/Contents/Resources/service"
 mkdir -p "$app/Contents/MacOS" "$svc"/{src,scripts,.build,docs}
 install -m 700 "$out/WechatDotPanel" "$app/Contents/MacOS/WechatDotPanel"
 install -m 600 "$out/Panel.icns" "$app/Contents/Resources/Panel.icns"
-install -m 700 "$out"/{wechat-ax,local-qr,codex-projects} "$svc/.build/"
-install -m 600 src/{commands,conversation,events,home,ilink,main,mcp,network,notices,observer,privacy,projects,schedule,service,store,tunnel}.mjs "$svc/src/"
-install -m 600 scripts/{chat,configure,control,dot-sync,pair,projects,scope,soak,status}.mjs "$svc/scripts/"
+install -m 700 "$out"/{wechat-ax,local-qr,codex-projects,dot-activity} "$svc/.build/"
+install -m 600 src/{activity,commands,conversation,events,home,ilink,main,mcp,network,notices,observer,privacy,projects,schedule,service,store,tunnel}.mjs "$svc/src/"
+install -m 600 scripts/{chat,configure,control,dot-sync,dot-watch,pair,projects,scope,soak,status}.mjs "$svc/scripts/"
 install -m 700 scripts/wxd "$svc/wxd"
-install -m 600 docs/{dot-instructions,dot-sync,dot-chat,mac}.txt "$svc/docs/"
+install -m 600 docs/{dot-instructions,dot-sync,dot-all,dot-chat,mac}.txt "$svc/docs/"
 install -m 600 package.json LICENSE SECURITY.md "$svc/"
 plist="$app/Contents/Info.plist"
 plutil -create xml1 "$plist"
@@ -30,7 +30,7 @@ field CFBundleVersion 1
 field CFBundlePackageType APPL
 field LSMinimumSystemVersion 13.5
 field WeChatDotArchitecture "$(lipo -archs "$out/WechatDotPanel")"
-field NSAccessibilityUsageDescription '只读微信会话列表的可见预览。可单独启用本人按需查询 Codex 侧栏的活跃项目名。'
+field NSAccessibilityUsageDescription '只读微信可见会话预览。可单独启用 Codex 活跃项目名查询、指定 Dot 的新消息标记检测。'
 if [[ -n "$runtime" ]]; then
   mkdir -p "$app/Contents/Helpers" "$app/Contents/Resources/Node"
   install -m 700 "$runtime/bin/node" "$app/Contents/Helpers/node"

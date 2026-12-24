@@ -1,7 +1,7 @@
 import { ownerCommand, localCommand } from './commands.mjs';
 import { chatScope, chatTopic, inputLimit } from './conversation.mjs';
 import { directProjectText, projectSnapshot } from './projects.mjs';
-import { noticeScope } from './notices.mjs';
+import { currentNotice } from './notices.mjs';
 // Personal text-only iLink channel. The recipient is fixed at QR pairing.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -345,8 +345,7 @@ export class Weixin {
         }
       }
       if (item?.id.startsWith('dot:')) {
-        const scope = noticeScope(this.home, this.credential);
-        if (!scope || scope !== noticeScope(this.home) || !item.id.startsWith(scope)) {
+        if (!currentNotice(this.home, item.id, this.credential)) {
           this.db.settle(item.id, 'cancelled');
           return;
         }

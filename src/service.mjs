@@ -12,6 +12,7 @@ import { Store } from './store.mjs';
 import { Weixin } from './ilink.mjs';
 import { Tunnel } from './tunnel.mjs';
 import { noticeState } from './notices.mjs';
+import { DotActivity } from './activity.mjs';
 import { chatState } from './conversation.mjs';
 import { projectKey } from './projects.mjs';
 
@@ -61,6 +62,7 @@ export class Service {
       Buffer.from(home.digest('observer-v1'), 'hex'),
     );
     this.db = new Store(home);
+    this.activity = new DotActivity(this.db);
     this.events = new Events(this.db);
     this.bot = this.createBot();
     this.tunnel = new Tunnel(home);
@@ -77,6 +79,8 @@ export class Service {
       tunnel: this.tunnel.state,
       delivery: this.events.last,
       dotSync: noticeState(this.db),
+      activity: this.activity.status(),
+      notify: this.mcp?.counts.notify,
     }));
   }
   status() {
@@ -98,6 +102,7 @@ export class Service {
       },
       tunnel: this.tunnel.state,
       dotSync: noticeState(this.db),
+      activity: this.activity.status(),
       chat: chatState(this.db),
       projectLookup: Boolean(projectKey(this.home)),
       bot: {
@@ -197,6 +202,7 @@ export class Service {
         if (this.reader && Date.now() - Math.max(this.lastSample || 0, this.lastStart) > 20000)
           this.reader.kill('SIGKILL');
         this.track(this.tunnel.check());
+        this.track(this.activity.poll());
         this.snapshot();
       }, 4000),
     );

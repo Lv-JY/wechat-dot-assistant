@@ -30,7 +30,7 @@ for kind in arm64 x64; do
   arch=arm64
   [[ "$kind" == x64 ]] && arch=x86_64
   for f in "$bundle/Contents/MacOS/WechatDotPanel" "$bundle/Contents/Helpers/node" \
-    "$bundle/Contents/Resources/service/.build"/{wechat-ax,codex-projects,local-qr}; do
+    "$bundle/Contents/Resources/service/.build"/{wechat-ax,codex-projects,local-qr,dot-activity}; do
     [[ "$(lipo -archs "$f")" == "$arch" ]]
   done
   test -z "$(find "$dir" \( -name '*.sqlite*' -o -name '*.enc' -o -name '*.key' -o -name 'status.json' -o -name '.env*' \) -print)"
@@ -49,6 +49,7 @@ test "$("$app/Contents/Helpers/node" -p 'process.versions.node')" = 24.24.0
 "$cli" chat status
 "$cli" projects status
 "$cli" dot-sync status
+"$cli" dot-watch status
 "$cli" scope counts-only
 test -f "$data/device.key" && test ! -e "$data/run/service.pid"
 cp "$data/device.key" "$work/before"

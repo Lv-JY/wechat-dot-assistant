@@ -1,0 +1,34 @@
+name: "功能建议 / Feature request"
+description: "描述希望解决的问题。Describe a use case and how to verify it."
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        只使用虚构场景。不要提交个人聊天、个人路径、截图、二维码或凭据。
+        Use fictional examples only. Omit chats, device paths, screenshots, QR codes and credentials.
+  - type: textarea
+    id: need
+    attributes:
+      label: "使用场景 / Use case"
+      description: "哪一步有困难？What are you trying to do?"
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: "预期效果 / Desired outcome"
+      description: "怎样确认它有效？How would you tell that it works?"
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: "数据与权限 / Data and permissions"
+      description: "需要读取哪些数据？谁能收到信息？如何停用？What is read, who receives it, and how can it be disabled?"
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "当前做法 / Current workaround"

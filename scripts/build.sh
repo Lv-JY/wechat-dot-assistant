@@ -11,6 +11,7 @@ compile() {
 }
 compile native/Reader.swift -o "$out/wechat-ax"
 compile native/ProjectStatus.swift -o "$out/codex-projects"
+compile native/DotActivity.swift -o "$out/dot-activity"
 compile native/QR.swift -o "$out/local-qr"
 compile -parse-as-library native/Panel.swift -o "$out/WechatDotPanel"
 swift native/Icon.swift "$out/Panel.iconset"

@@ -19,6 +19,7 @@
     "pair": "node scripts/pair.mjs",
     "scope": "node scripts/scope.mjs",
     "dot-sync": "node scripts/dot-sync.mjs",
+    "dot-watch": "node scripts/dot-watch.mjs",
     "chat": "node scripts/chat.mjs",
     "projects": "node scripts/projects.mjs",
     "up": "node scripts/control.mjs start",

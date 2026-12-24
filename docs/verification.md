@@ -54,7 +54,18 @@
 3. 检查 `mcp.projectReads` 增长，待办和主动通知不因查询发生变化。用 `npm run projects -- off` 可单独关闭此选项。
 4. `test/projects.test.mjs` 使用假的桌面读数，覆盖转述、否定句、引用、非本人、群消息、重新配对、过期和重复请求。测试还验证结果不进入普通聊天的历史、状态页和索引，且项目事件无法创建或完成任务。
 
-## 6. 故障判断
+## 6. ChatGPT 本人私聊同步与备用提示
+
+1. 在已配对的测试账号开启 `npm run dot-sync -- all`，刷新私人插件工具。让 Dot 核对并保存[本人私聊同步说明](dot-all.txt)，保持现有订阅。
+2. 如需备用提示，单独开启 `npm run dot-watch -- on 小助手`，将示例名称改为测试 Dot 的实际显示名。在 Mac ChatGPT 私聊中核对 `activity.state=visible`。首次采样和自己的发言不应产生微信通知。
+3. 在 ChatGPT 私聊要求 Dot 回答一句不含隐私的内容，核对 `mcp.notify.calls`、`queued`、`dotSync.total` 的增量。若备用识别有效，`activity.detected`、`covered` 应各增加一次，`alerts` 不应增加。等待至少 40 秒，核实本人微信只收到一条，待办数量不变。
+4. 故障测试使用 `test/activity.test.mjs` 中的模拟消息行和未读计数。覆盖重排、重复、窗口切换、配对变化、授权撤销、延迟和主工具缺失。不应使用真实敏感消息验证脱敏。
+
+## 7. 安装包验收
+
+在 Mac 运行 `npm run package` 和 `npm run test:install`，检查两个安装包的签名、架构、运行时、校验文件及隐私隔离。测试在临时 HOME 下安装当前架构，拒绝损坏的归档和同名符号链接，再通过 `Install.command` 升级，核对测试配置和设备密钥保持原样。CI 另在 Intel Mac 下载同一份构建产物测试。
+
+## 8. 故障判断
 
 - `permission_required` 表示实际启动者缺少访问辅助功能的授权。终端或其他已获准应用能读，不代表独立面板也有权限。请核对代码和本机应用身份后自行决定是否开启。
 - `screen_locked`、`no_window`、`no_sidebar`、`empty_sidebar` 说明暂时无法使用会话列表。恢复登录和聊天列表后再看 `ok` 是否继续增长。

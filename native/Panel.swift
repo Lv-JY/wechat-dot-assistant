@@ -17,6 +17,18 @@ struct Snapshot {
   var bot: Fields { values["bot"] as? Fields ?? [:] }
   var out: Fields { values["out"] as? Fields ?? [:] }
   var notices: Fields { values["dotSync"] as? Fields ?? [:] }
+  var activity: Fields { values["activity"] as? Fields ?? [:] }
+  var watching: Bool { activity["enabled"] as? Bool == true }
+  var watchHint: String {
+    switch activity["state"] as? String {
+    case "visible": return "已识别私聊窗口"
+    case "badge": return "已识别未读标记"
+    case "screen_locked": return "锁屏暂停"
+    case "ambiguous": return "请只保留一个指定私聊窗口"
+    case "permission_required": return "需辅助功能权限"
+    default: return "请打开指定的 Dot 私聊并停在末尾"
+    }
+  }
   var chat: Fields { values["chat"] as? Fields ?? [:] }
   var previews: Fields { values["previews"] as? Fields ?? [:] }
   var waiting: Int { count(previews, "waiting") }
@@ -100,12 +112,12 @@ struct Snapshot {
     return "只提醒你本人。快速连发可能合并，预览也可能包含自己发的消息。"
   }
   #if !DOCS_CAPTURE
-  static func read() -> Snapshot {
-    guard let bytes = try? Data(contentsOf: root.appendingPathComponent("run/status.json")),
-      let object = try? JSONSerialization.jsonObject(with: bytes) as? Fields
-    else { return Snapshot() }
-    return Snapshot(values: object)
-  }
+    static func read() -> Snapshot {
+      guard let bytes = try? Data(contentsOf: root.appendingPathComponent("run/status.json")),
+        let object = try? JSONSerialization.jsonObject(with: bytes) as? Fields
+      else { return Snapshot() }
+      return Snapshot(values: object)
+    }
   #endif
   func count(_ fields: Fields, _ key: String) -> Int { fields[key] as? Int ?? 0 }
 }
@@ -132,45 +144,56 @@ private struct Tile: View {
 
 @MainActor final class LocalControl: ObservableObject {
   #if DOCS_CAPTURE
-  @Published var data = Snapshot()
-  func refresh() {}
+    @Published var data = Snapshot()
+    func refresh() {}
   #else
-  @Published var data = Snapshot.read()
-  func refresh() { data = Snapshot.read() }
+    @Published var data = Snapshot.read()
+    func refresh() { data = Snapshot.read() }
   #endif
   @Published var busy = false
   @Published var formOpen = false
   @Published var note = ""
   @Published var options = false
+  @Published var watchSheet = false
+  @Published var watchName = ""
   @Published fileprivate var selected: Feature?
   func promptForAccessibility() {
     let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
     let granted = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     note = granted ? "当前应用已获授权。请稍候，监听器会重试。" : "请在 macOS 辅助功能设置中核对此应用。你可以随时撤销授权。"
   }
-  func copyPrompt(sync: Bool = false, chat: Bool = false) {
+  func copyPrompt(sync: Bool = false, chat: Bool = false, all: Bool = false) {
     do {
       let text = try String(
         contentsOf: serviceDir.appendingPathComponent(
-          chat ? "docs/dot-chat.txt" : sync ? "docs/dot-sync.txt" : "docs/dot-instructions.txt"), encoding: .utf8)
+          all
+            ? "docs/dot-all.txt"
+            : chat ? "docs/dot-chat.txt" : sync ? "docs/dot-sync.txt" : "docs/dot-instructions.txt"),
+        encoding: .utf8)
       let board = NSPasteboard.general
       board.clearContents()
       if board.setString(text, forType: .string) {
-        note = (chat ? "连续对话说明" : sync ? "主动同步说明" : "订阅说明") + "已复制，请粘贴到你自己的 Dot 聊天。"
+        note =
+          (all ? "本人私聊同步说明" : chat ? "连续对话说明" : sync ? "主动同步说明" : "订阅说明") + "已复制，请粘贴到你自己的 Dot 聊天。"
       }
     } catch { note = "读取说明失败，请检查本机安装。" }
   }
   func run(_ action: String, setting: String? = nil) {
     guard !busy else { return }
     if let value = setting {
-      guard data.active, (action == "scope" && ["counts-only", "all-filtered"].contains(value))
-        || (["chat", "projects", "dot-sync"].contains(action) && ["on", "off"].contains(value))
+      guard data.active,
+        (action == "scope" && ["counts-only", "all-filtered"].contains(value))
+          || (action == "dot-sync" && value == "all")
+          || (action == "dot-watch" && ["on", "off"].contains(value)
+            && data.notices["mode"] as? String == "all")
+          || (["chat", "projects", "dot-sync"].contains(action) && ["on", "off"].contains(value))
       else { return }
     } else if !["start", "stop", "restart", "sample", "pair", "setup"].contains(action) {
       return
     }
     let bundled = Bundle.main.object(forInfoDictionaryKey: "BundledNode") as? Bool == true
-    let info = bundled
+    let info =
+      bundled
       ? Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/node").path
       : Bundle.main.object(forInfoDictionaryKey: "LocalNodePath") as? String
     guard let info, FileManager.default.isExecutableFile(atPath: info)
@@ -196,6 +219,16 @@ private struct Tile: View {
     p.standardOutput = pipe
     if let setting {
       p.arguments = ["scripts/" + action + ".mjs", setting]
+      if action == "dot-watch" && setting == "on" {
+        guard watchName.range(of: #"^\p{L}{1,18}$"#, options: .regularExpression) != nil else {
+          return
+        }
+        let input = Pipe()
+        input.fileHandleForWriting.write(Data(watchName.utf8))
+        input.fileHandleForWriting.closeFile()
+        p.standardInput = input.fileHandleForReading
+        p.arguments?.append("--stdin")
+      }
       p.standardOutput = FileHandle.nullDevice
     } else if form {
       p.arguments = action == "pair" ? ["scripts/pair.mjs"] : ["scripts/configure.mjs", "--rotate"]
@@ -228,6 +261,7 @@ private struct Tile: View {
           } else {
             self?.note = action == "dot-sync" ? "已保存，请在 ChatGPT 刷新插件工具。" : "已保存，状态将在几秒后更新。"
           }
+          return
         }
         self?.note =
           code != 0
@@ -271,12 +305,15 @@ private struct Feature: Identifiable {
   let available: Bool
   var action: String { enabled ? "关闭" : "开启" }
   var value: String {
+    if id == "all" { return enabled ? "on" : "all" }
     if id == "scope" { return enabled ? "counts-only" : "all-filtered" }
     return enabled ? "off" : "on"
   }
   var confirmation: String {
+    if id == "all" && enabled { return "恢复为只同步主动提醒、进展和结果，同时停用备用提醒。请更新 Dot 指令，已发送的信息无法撤回。" }
     if id == "scope" {
-      let choice = enabled
+      let choice =
+        enabled
         ? "改为只在本机计数。已采集的记录不受影响。"
         : "所有可见会话中通过筛选的新预览及会话名将可供私人插件读取。筛选可能漏判。此操作替换原先的允许名单，保留额外排除名单。仅在你有权分享这些信息时开启。"
       return choice + "保存后将重启服务，期间可能漏掉新预览。"
@@ -301,17 +338,22 @@ struct FeatureSettings: View {
         detail: "新提问可附带近一天同话题的 8 轮微信问答。开启后将连续对话说明发给 Dot。",
         enabled: chat, available: paired),
       Feature(
-        id: "dot-sync", icon: "bell.badge", title: "Dot 主动通知",
-        detail: "只向本人微信同步提醒、进展和结果。请刷新插件工具并给 Dot 发送主动同步说明。",
+        id: "dot-sync", icon: "bell.badge", title: "Dot 消息同步",
+        detail: "向本人微信同步提醒、进展和结果。请刷新插件工具并给 Dot 发送对应的同步说明。",
         enabled: d.notices["enabled"] as? Bool == true, available: paired),
+      Feature(
+        id: "all", icon: "text.bubble", title: "同时同步普通私聊",
+        detail: "包含 Dot 在 ChatGPT 的新回答和追问。敏感内容仅提示。同步后将保留在微信中。需刷新工具并更新 Dot 指令。",
+        enabled: d.notices["mode"] as? String == "all",
+        available: d.notices["enabled"] as? Bool == true),
       Feature(
         id: "projects", icon: "folder", title: "Codex 项目查询",
         detail: "需先开启连续对话。本人明确发文字询问时，提供可见的活跃项目名和状态。",
         enabled: d.values["projectLookup"] as? Bool == true, available: chat),
       Feature(
         id: "scope", icon: "sidebar.left", title: "微信会话预览",
-        detail: d.mode == "allowlist" ? "只采集指定会话。关闭后仅在本机计数。" :
-          "默认仅在本机计数。开启后，Dot 可读取通过筛选的可见会话名和新预览。",
+        detail: d.mode == "allowlist"
+          ? "只采集指定会话。关闭后仅在本机计数。" : "默认仅在本机计数。开启后，Dot 可读取通过筛选的可见会话名和新预览。",
         enabled: d.mode == "allowlist" || d.mode == "all_filtered", available: true),
     ]
   }
@@ -327,7 +369,8 @@ struct FeatureSettings: View {
             Image(systemName: f.icon).font(.system(size: 18))
               .foregroundStyle(f.enabled ? green : .secondary)
               .frame(width: 36, height: 36)
-              .background(green.opacity(f.enabled ? 0.11 : 0.04), in: RoundedRectangle(cornerRadius: 10))
+              .background(
+                green.opacity(f.enabled ? 0.11 : 0.04), in: RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 5) {
               HStack(spacing: 8) {
                 Text(f.title).fontWeight(.semibold)
@@ -356,7 +399,7 @@ struct FeatureSettings: View {
         Alert(
           title: Text(item.action + item.title + "？"), message: Text(item.confirmation),
           primaryButton: .default(Text(item.id == "scope" ? "保存并重启" : item.action)) {
-            control.run(item.id, setting: item.value)
+            control.run(item.id == "all" ? "dot-sync" : item.id, setting: item.value)
           }, secondaryButton: .cancel(Text("取消")))
       }
   }
@@ -451,13 +494,21 @@ struct ControlPanel: View {
           }
           if d.notices["enabled"] as? Bool == true {
             HStack {
-              Text("Dot 主动通知").fontWeight(.medium)
+              Text(d.notices["mode"] as? String == "all" ? "Dot 本人私聊同步" : "Dot 主动通知").fontWeight(
+                .medium)
               Spacer()
               if d.count(d.notices, "total") > 0 {
                 Text("已收到 \(d.count(d.notices,"total")) 条 · 排队 \(d.count(d.notices,"queued")) 条")
               } else {
                 Text("本机已开启，等待首次调用")
               }
+            }.font(.system(size: 12)).foregroundStyle(.secondary)
+          }
+          if d.watching {
+            HStack {
+              Text("Dot 备用提醒").fontWeight(.medium)
+              Spacer()
+              Text("\(d.watchHint) · 已补充 \(d.count(d.activity,"alerts")) 条")
             }.font(.system(size: 12)).foregroundStyle(.secondary)
           }
           if d.count(d.out, "queued") > 0 {
@@ -474,6 +525,17 @@ struct ControlPanel: View {
           Menu("更多操作") {
             Button("复制 Dot 连续对话说明") { control.copyPrompt(chat: true) }
             Button("复制 Dot 主动同步说明") { control.copyPrompt(sync: true) }
+            Button("复制 Dot 本人私聊同步说明") { control.copyPrompt(all: true) }
+            if d.notices["mode"] as? String == "all" {
+              Button(d.watching ? "关闭 Dot 备用提醒" : "开启 Dot 备用提醒…") {
+                if d.watching {
+                  control.run("dot-watch", setting: "off")
+                } else {
+                  control.watchName = ""
+                  control.watchSheet = true
+                }
+              }.disabled(!d.active)
+            }
             Button("插入一条模拟事件") { control.run("sample") }.disabled(!d.active)
             Button("重启服务") { control.run("restart") }.disabled(!d.active)
             Button("配置或更换隧道密钥…") { control.run("setup") }
@@ -515,21 +577,38 @@ struct ControlPanel: View {
     }.frame(minWidth: 570, minHeight: 585)
       .onReceive(timer) { _ in control.refresh() }
       .sheet(isPresented: $control.options) { FeatureSettings(control: control) }
+      .sheet(isPresented: $control.watchSheet) {
+        VStack(alignment: .leading, spacing: 16) {
+          Text("开启 Dot 备用提醒").font(.title2.bold())
+          Text("仅用辅助功能检查指定 Dot 的私聊新消息标记和未读数。若约半分钟内未检测到同步调用，会给本人微信发送不含正文的提示。识别和去重可能有误。")
+          TextField("Dot 的准确名称，限 1–18 个汉字或字母", text: $control.watchName)
+          Text("开启或重启后，请在 Mac 的 ChatGPT 中打开一次该私聊并停在末尾。").foregroundStyle(.secondary)
+          HStack {
+            Spacer()
+            Button("取消") { control.watchSheet = false }.keyboardShortcut(.cancelAction)
+            Button("开启") {
+              control.run("dot-watch", setting: "on")
+              control.watchSheet = false
+            }.disabled(
+              control.watchName.range(of: #"^\p{L}{1,18}$"#, options: .regularExpression) == nil)
+          }
+        }.padding(24).frame(width: 420)
+      }
   }
 }
 
 #if !DOCS_CAPTURE
-@main
-struct PanelApp: App {
-  @NSApplicationDelegateAdaptor(PanelDelegate.self) var delegate
-  var body: some Scene {
-    Window("微信待办助手", id: "main") {
-      ControlPanel()
-    }.windowStyle(.hiddenTitleBar).defaultSize(width: 600, height: 620).windowResizability(
-      .contentMinSize)
+  @main
+  struct PanelApp: App {
+    @NSApplicationDelegateAdaptor(PanelDelegate.self) var delegate
+    var body: some Scene {
+      Window("微信待办助手", id: "main") {
+        ControlPanel()
+      }.windowStyle(.hiddenTitleBar).defaultSize(width: 600, height: 620).windowResizability(
+        .contentMinSize)
+    }
   }
-}
-final class PanelDelegate: NSObject, NSApplicationDelegate {
-  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-}
+  final class PanelDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+  }
 #endif

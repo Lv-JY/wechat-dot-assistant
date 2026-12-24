@@ -1,0 +1,207 @@
+import AppKit
+import ApplicationServices
+import Foundation
+
+// Read only the structure and sender of a private Dot conversation. This process
+// never visits the sidebar conversation list, input, message children or AXValue.
+private typealias Element = AXUIElement
+
+private func attr(_ element: Element, _ key: String) -> AnyObject? {
+  var value: CFTypeRef?
+  guard AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success else {
+    return nil
+  }
+  return value
+}
+private func string(_ e: Element, _ key: String) -> String { attr(e, key) as? String ?? "" }
+private func role(_ e: Element) -> String { string(e, "AXRole") }
+private func sub(_ e: Element) -> String { string(e, "AXSubrole") }
+private func css(_ e: Element, _ name: String) -> Bool {
+  (attr(e, "AXDOMClassList") as? [String])?.contains(name) == true
+}
+private func children(_ e: Element) -> [Element] { attr(e, "AXChildren") as? [Element] ?? [] }
+private func marker(_ e: Element) -> Int? {
+  guard let value = Int(string(e, "ChromeAXNodeId")), value > 0 else { return nil }
+  return value
+}
+private func emit(_ state: String, _ fields: [String: Any] = [:]) -> Never {
+  var data = fields
+  data["state"] = state
+  if let result = try? JSONSerialization.data(withJSONObject: data) {
+    FileHandle.standardOutput.write(result)
+  }
+  exit(0)
+}
+
+private func find(_ root: Element, insideDot: Bool = false, _ matches: (Element) -> Bool)
+  -> [Element]
+{
+  var queue = [root]
+  var result = [Element]()
+  var index = 0
+  while index < queue.count && index < 145 {
+    let node = queue[index]
+    index += 1
+    if matches(node) {
+      result.append(node)
+      continue
+    }
+    if index > 1 && (sub(node) == "AXLandmarkNavigation" || sub(node) == "AXLandmarkComplementary")
+    {
+      continue
+    }
+    let type = sub(node)
+    if [
+      "AXApplicationLog", "AXDocumentArticle",
+      "AXApplicationDialog",
+    ].contains(type) {
+      continue
+    }
+    if !insideDot && type == "AXLandmarkMain" { continue }
+    if ["AXWindow", "AXScrollArea", "AXWebArea", "AXGroup", "AXToolbar"].contains(role(node))
+      && !css(node, "message-list") && !css(node, "conversation-footer")
+    {
+      queue += children(node).prefix(30)
+    }
+  }
+  return index == queue.count ? result : []
+}
+
+private func rect(_ e: Element) -> CGRect? {
+  guard let p = attr(e, "AXPosition"), let s = attr(e, "AXSize"),
+    CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID()
+  else { return nil }
+  var pos = CGPoint.zero
+  var size = CGSize.zero
+  guard AXValueGetValue(p as! AXValue, .cgPoint, &pos),
+    AXValueGetValue(s as! AXValue, .cgSize, &size),
+    size.width > 0, size.height > 0
+  else { return nil }
+  return CGRect(origin: pos, size: size)
+}
+
+// Only the dedicated, single Dot button in the fixed navigation header can
+// qualify. Never visit Recents, folders, search results or conversation titles.
+private func dedicatedButton(_ window: Element, alias: String) -> (String, Int)? {
+  guard sub(window) == "AXStandardWindow", attr(window, "AXMinimized") as? Bool != true else {
+    return nil
+  }
+  let areas = find(window) { role($0) == "AXWebArea" }
+  guard areas.count == 1 else { return nil }
+  let panes = find(areas[0]) { sub($0) == "AXLandmarkComplementary" }
+  guard panes.count == 1 else { return nil }
+  let nav = find(panes[0]) { sub($0) == "AXLandmarkNavigation" }
+  guard nav.count == 1, let group = children(nav[0]).first, role(group) == "AXGroup" else {
+    return nil
+  }
+  let controls = children(group)
+  guard let mode = controls.first, role(mode) == "AXPopUpButton",
+    ["切换模式，当前模式：ChatGPT", "Switch mode, current mode: ChatGPT"].contains(string(mode, "AXTitle"))
+  else { return nil }
+  let lists = controls.filter { role($0) == "AXList" }
+  guard lists.count == 1 else { return nil }
+  let slots = children(lists[0])
+  guard slots.count == 1, role(slots[0]) == "AXGroup" else { return nil }
+  let buttons = children(slots[0])
+  guard buttons.count == 1, role(buttons[0]) == "AXButton", css(buttons[0], "sidebar-item"),
+    let key = marker(buttons[0])
+  else { return nil }
+  var range: CFTypeRef?
+  var text: CFTypeRef?
+  guard
+    AXUIElementCopyParameterizedAttributeValue(
+      areas[0], "AXTextMarkerRangeForUIElement" as CFString, buttons[0], &range) == .success,
+    let range = range,
+    AXUIElementCopyParameterizedAttributeValue(
+      areas[0], "AXStringForTextMarkerRange" as CFString, range, &text) == .success,
+    let label = text as? String
+  else { return nil }
+  let sid = "\(CFHash(window)).\(key)"
+  if label == alias { return (sid, 0) }
+  let prefix = alias + "未读消息："
+  guard label.hasPrefix(prefix), label.hasSuffix(" 条"),
+    let count = Int(label.dropFirst(prefix.count).dropLast(2)), (1...999).contains(count)
+  else { return nil }
+  return (sid, count)
+}
+
+private func candidate(_ window: Element, alias: String) -> (Element, Element, Element)? {
+  guard sub(window) == "AXStandardWindow", attr(window, "AXMinimized") as? Bool != true else {
+    return nil
+  }
+  let banners = find(window) { sub($0) == "AXLandmarkBanner" }
+  guard banners.count == 1 else { return nil }
+  // Never examine the contents of a normal chat, a group or an unrelated thread.
+  let controls = find(banners[0]) {
+    sub($0) == "AXApplicationGroup"
+      && ["dot 控件", "dot controls"].contains(string($0, "AXTitle").lowercased())
+  }
+  guard controls.count == 1 else { return nil }
+  let mains = find(window) { sub($0) == "AXLandmarkMain" }
+  guard mains.count == 1 else { return nil }
+  let profile = find(mains[0], insideDot: true) {
+    role($0) == "AXButton"
+      && [
+        "打开 \(alias) 的个人资料", "Open \(alias)’s profile", "Open \(alias)'s profile",
+        "Open profile for \(alias)",
+      ].contains(string($0, "AXTitle"))
+  }
+  guard profile.count == 1 else { return nil }
+  let lists = find(mains[0], insideDot: true) { css($0, "message-list") }
+  guard lists.count == 1 else { return nil }
+  return (controls[0], profile[0], lists[0])
+}
+
+private func run() {
+  guard let alias = readLine(), !alias.isEmpty, alias.count <= 18,
+    alias.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) })
+  else { emit("unavailable") }
+  guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
+    session["CGSSessionScreenIsLocked"] as? Bool != true,
+    session["kCGSessionOnConsoleKey"] as? Bool != false
+  else { emit("screen_locked") }
+  guard AXIsProcessTrusted() else { emit("permission_required") }
+  let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex")
+  guard apps.count == 1, let app = apps.first else { emit("unavailable") }
+  let root = AXUIElementCreateApplication(app.processIdentifier)
+  AXUIElementSetMessagingTimeout(root, 0.25)
+  let windows = attr(root, "AXWindows") as? [Element] ?? []
+  guard windows.count <= 12 else { emit("ambiguous") }
+  let candidates = windows.compactMap { w in candidate(w, alias: alias).map { (w, $0) } }
+  let pins = windows.compactMap { w in dedicatedButton(w, alias: alias).map { (w, $0) } }
+  var meta = [String: Any]()
+  if pins.count == 1, let pin = pins.first, candidates.isEmpty || CFEqual(pin.0, candidates[0].0) {
+    meta["pin"] = "\(app.processIdentifier).\(pin.1.0)"
+    meta["unread"] = pin.1.1
+  }
+  guard candidates.count == 1 else {
+    if candidates.isEmpty && !meta.isEmpty { emit("badge", meta) }
+    emit(candidates.isEmpty ? "no_private_window" : "ambiguous")
+  }
+  let (control, header, list) = candidates[0].1
+  guard let stream = marker(list), let parent = attr(list, "AXParent") as! Element?,
+    css(parent, "messages-scroll"), let viewport = rect(parent), let listRect = rect(list),
+    listRect.maxY <= viewport.maxY + 4
+  else { emit("not_at_end") }
+  let nodes = children(list).filter { sub($0) == "AXDocumentArticle" }
+  guard let tail = nodes.last, let box = rect(tail), viewport.intersects(box),
+    box.maxY <= viewport.maxY + 4
+  else { emit("not_at_end") }
+  var ids = [Int]()
+  var incoming = [Int]()
+  for node in nodes.suffix(16) {
+    guard css(node, "message-row"), let key = marker(node) else { emit("unrecognized") }
+    ids.append(key)
+    if css(node, "self") { continue }
+    guard string(node, "AXTitle") == alias else { emit("unrecognized") }
+    incoming.append(key)
+  }
+  guard marker(list) == stream, role(header) == "AXButton", sub(control) == "AXApplicationGroup",
+    Set(ids).count == ids.count
+  else { emit("unrecognized") }
+  meta["session"] = "\(app.processIdentifier).\(stream)"
+  meta["ids"] = ids
+  meta["incoming"] = incoming
+  emit("visible", meta)
+}
+run()

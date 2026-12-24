@@ -1,0 +1,35 @@
+# 更新日志 · Changelog
+
+## 1.0.0 · 2026-12-24
+
+首个正式发布版本。此前的 0.x 编号来自源码中的版本记录。
+
+- 新增适用于 Apple 芯片和 Intel Mac 的独立安装包、通用安装脚本和校验文件。面板可独立控制预览范围、连续对话、消息同步和按需项目查询。
+- 可另行开启普通回答、追问和处理结果同步。支持长回答分段、敏感内容固定提示、重复调用去重及本机统计。旧用户的仅主动通知偏好保持不变。
+- 可选择在本机核对指定 Dot 私聊的新回复标记或已核实的未读数。漏推时只发无正文提示。Codex 项目查询会避开其他模式的窗口。
+- 加入中英文说明、模拟演示和截图、问题表单、贡献指南及 Linux 和双架构 macOS 自动化测试。
+
+First formal release. Earlier 0.x entries refer to source milestones.
+
+- Added self-contained Apple silicon and Intel packages, a single installer, checksums and per-feature controls in the Mac panel.
+- Added opt-in syncing of answers, follow-ups and results, including long-message splitting, sensitive-content placeholders, deduplication and local counters. Existing updates-only preferences are preserved.
+- Added optional content-free backup alerts for a verified private Dot window or its unread indicator. Project lookup now checks that a sidebar is in Codex mode.
+- Added bilingual guides, simulated media, issue forms, contributor documentation and CI for Linux and both Mac architectures.
+
+[Release notes](docs/releases/v1.0.0.md) · [Download](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.0.0)
+
+## 0.3.1 · 2026-12-24
+
+- 本人明确发文字询问后，可只读查询 Codex 侧栏的活跃项目名。Added opt-in, owner-requested lookup of visible active Codex projects. [72d7573](https://github.com/Lv-JY/wechat-dot-assistant/commit/72d7573)
+
+## 0.3.0 · 2026-12-24
+
+- 增加本人微信连续对话、话题切换和长回答分段。Added private multi-turn chat, topic resets and long replies. [92e7f76](https://github.com/Lv-JY/wechat-dot-assistant/commit/92e7f76)
+
+## 0.2.0 · 2026-12-24
+
+- 增加可选的 Dot 主动通知，改善隧道健康检查和事件投递恢复。Added opt-in proactive notices and improved tunnel health checks and event recovery. [f4fdaee](https://github.com/Lv-JY/wechat-dot-assistant/commit/f4fdaee)
+
+## 0.1.0 · 2026-12-22
+
+- 建立 Mac 微信预览只读监听、个人 Dot 连接、本人提醒和本机发送状态核对。Introduced read-only WeChat previews, the private Dot bridge, owner reminders and local delivery checks. [af9b7f8](https://github.com/Lv-JY/wechat-dot-assistant/commit/af9b7f8)

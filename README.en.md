@@ -1,0 +1,100 @@
+# WeChat Dot Assistant
+
+[简体中文](README.md) · [Download v1.0.0](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.0.0) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+
+[![CI](https://github.com/Lv-JY/wechat-dot-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/Lv-JY/wechat-dot-assistant/actions/workflows/ci.yml)
+[![MIT](https://img.shields.io/badge/license-MIT-13775c)](LICENSE)
+
+Turn a new preview in the Mac WeChat sidebar into a task with your own ChatGPT Dot. Chat with Dot, ask follow-up questions and receive reminders in **your private WeChat ClawBot conversation**. Only the paired account can receive messages. The assistant cannot post to friends or groups.
+
+![A simulated book club chat shows task extraction, a follow-up, a synced Dot reply and a completed reminder](docs/media/demo-en.gif)
+
+*The demo uses fictional messages and compresses time. A poster due at 16:00 gets a reminder at 15:30.*
+
+## Choose what to enable
+
+| Goal | Minimum setup |
+| --- | --- |
+| Test read-only monitoring | Show the WeChat sidebar and start the Mac service. The first run only counts changes locally. |
+| Set local reminders | Pair your own ClawBot and send `/ping`. Local commands work without Dot. |
+| Extract tasks from previews | Connect a private plugin, confirm the event subscription and choose which chats are eligible. |
+| Talk to Dot in WeChat | Enable 本人连续对话 and send the [conversation instructions](docs/dot-chat.txt) to that same Dot. |
+| Get ChatGPT updates in WeChat | Enable Dot 消息同步. To include answers and follow-ups, also enable 同时同步普通私聊. |
+
+## Install
+
+Requires **macOS 13.5 or later**. Both Apple silicon and Intel packages include Node.js. No compiler is required for these packages. The app and bundled prompts use Simplified Chinese. The steps below identify the controls by their on-screen labels.
+
+Run this command in Terminal on your Mac. The release installer selects your processor, checks the ZIP against its embedded SHA-256 checksum, verifies the app signature and installs to `~/Applications/微信待办助手.app`. It requires no administrator privileges and creates no login item.
+
+```sh
+curl -fsSL https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/install.sh | /bin/bash
+```
+
+You can [inspect the installer](install.sh) first. For manual installation, download the [Apple silicon ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/wechat-dot-assistant-1.0.0-macos-arm64.zip) or [Intel ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/wechat-dot-assistant-1.0.0-macos-x64.zip), check it against [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.0.0/SHA256SUMS), extract it and double-click `Install.command`.
+
+> The app uses an ad hoc signature. Apple has not notarized it. If macOS blocks it, verify the source or follow the [source build instructions](CONTRIBUTING.md). Before upgrading, stop the service and quit the old panel. Start the service again after installation. Pairing and preferences live outside the app. Upgrading keeps existing consent settings.
+
+## Connect your account
+
+1. **Test the local reader.** Sign in to WeChat for Mac and show the chat list. Launch 微信待办助手 and select 启动服务 (Start service). If prompted, review the launching app in System Settings → Privacy & Security → Accessibility. The first sample establishes a baseline. Send `WXD-TEST-A` from your phone to your own File Transfer chat and check whether 测试标记 (test markers) increases.
+2. **Pair WeChat.** Select 配对微信 (Pair WeChat). Scan the QR code on the local page with your own account, then send `/ping` in your ClawBot chat. Cancel if WeChat warns that pairing would replace another integration. Two clients should never compete for the same inbox.
+3. **Connect your Dot.** Check that your account supports custom MCP servers, private tunnels and [MCP Events](https://developers.openai.com/plugins/build/mcp-events). Install the official client with `brew install openai/tools/tunnel-client`. Follow the [official tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) to create a dedicated personal tunnel and a key limited to Tunnels Use. Enter these under 更多操作 → 配置或更换隧道密钥 (More → Configure tunnel) on your Mac. Restart the service.
+4. **Subscribe.** In [ChatGPT Plugins](https://chatgpt.com/plugins), add a custom MCP server named 微信待办助手 and select your dedicated tunnel. The local service requires a per-run authorization header from the tunnel client. Only for this private setup, choose no additional user authentication. Connect the plugin. Select 复制 Dot 订阅说明 to copy the [subscription prompt](docs/dot-instructions.txt), send it to your Dot and review any confirmation. When the panel shows 订阅有效 (active subscription), try 更多操作 → 插入一条模拟事件. Dot should skip the sample without creating a task.
+5. **Choose eligible previews.** Start with one chat you control. The command below replaces the allowlist and restarts the service. Include all desired names together. Chat names may remain in shell history. The 微信会话预览 switch in 功能设置 (Feature settings) enables all visible chats that pass local filtering.
+
+```sh
+wxd="$HOME/Applications/微信待办助手.app/Contents/Resources/service/wxd"
+"$wxd" scope allow "Example book club"
+"$wxd" restart
+"$wxd" status
+```
+
+If you only want private chat, leave previews in counts-only mode. Restore that mode with `"$wxd" scope counts-only` and restart. You can set an additional exclusion list with `"$wxd" scope deny "Example bot"` and restart. This replaces the previous exclusion list.
+
+## Sync new messages from ChatGPT
+
+Select the desired scope in 功能设置, **refresh the plugin tools in ChatGPT**, then copy the matching instructions from 更多操作 (More) to your Dot. Verify the saved preference and keep the existing subscription.
+
+| Option | What you receive | Instructions |
+| --- | --- | --- |
+| Dot 消息同步 | Proactive reminders, progress and results with summaries of up to 360 UTF-16 units | [Updates only](docs/dot-sync.txt) |
+| 同时同步普通私聊 | Adds ordinary answers, follow-ups and outcomes after confirmation. Long answers are split. Sensitive updates get a placeholder. | [Private replies](docs/dot-all.txt) |
+
+Content delivery depends on Dot calling `wechat_dot_notify`. Your messages and old conversations are excluded. Synced text becomes part of your WeChat history. Keep approvals in ChatGPT. Filters can miss sensitive information, so never submit secrets to the tool.
+
+Optional backup alerts are under 更多操作 → 开启 Dot 备用提醒. Enter the exact Dot name. After each service start, open the private Dot conversation on the Mac and display its latest message. When the reader detects a new reply or an increase in the verified Dot button’s unread count, it allows about half a minute for the tool call. If it cannot match a call, it tries to send one **content-free alert**. It checks interface markers without reading the private message body. Bursts may be combined. Locks, closed windows, layout changes and delays can cause missed or duplicate alerts.
+
+## ClawBot commands
+
+| Private message | Action |
+| --- | --- |
+| `/ping` · `/status` · `/help` | Renew the private context, inspect delivery and sync counters, or list available commands |
+| `/remind 10 Pick up parcel` | Remind me in 10 minutes. The allowed range is 1 to 999 minutes. |
+| `/list` · `/done Pick up parcel` | List up to eight open tasks, or close a task by its exact unique title |
+| `/new` | Start a new WeChat topic. Existing tasks and Dot memory remain intact. |
+| `/codex` | Requires separate consent under Codex 项目查询. An explicit text request reads visible active project names and status from the Codex sidebar. |
+
+Private conversation mode can include up to eight completed turns from the last 24 hours of the same WeChat topic. Cross-channel continuity depends on [Dot’s available context and memory](https://learn.chatgpt.com/docs/dots/tasks-and-memory). Text and voice transcripts supplied by WeChat are supported. Files and images are never downloaded. Reminders display Beijing time (UTC+8).
+
+## Control panel
+
+These screenshots render the actual SwiftUI views with simulated state. Neither image contains a personal desktop or chat history.
+
+| Service status | Feature settings |
+| --- | --- |
+| ![Control panel with synthetic service metrics](docs/media/panel.png) | ![Separate controls for chat, notifications, projects and previews](docs/media/settings.png) |
+
+## If a message is missing
+
+- Send `/status`. If the tool call count did not increase, check the saved Dot instructions, tool refresh and approval settings. When messages are queued without a recent private context, send `/ping`. The service uses the last 24 hours of private context.
+- A submission or a matching preview on the Mac cannot prove delivery to your phone. Check the phone itself. Keep your Mac awake and online. Closing the panel leaves the service running. After a restart or logout, start the service again.
+- Only the last visible WeChat preview is available. Truncated previews, rapid bursts, your own outgoing text and a locked Mac can affect detection. Keep an independent reminder for important deadlines.
+
+## Privacy and development
+
+The Mac reader uses Accessibility to sample visible sidebar rows. It never opens conversations, takes screenshots or accesses the WeChat database. After you enable previews, the connected plugin can fetch eligible text and chat names by event ID. Only share content you have permission to process. The server listens on loopback and uses a dedicated tunnel. It makes no direct model API calls. Keep tunnel credentials, pairing codes and `~/Library/Application Support/WeChatDot` private.
+
+[Build and contribute](CONTRIBUTING.md) · [Report an issue](https://github.com/Lv-JY/wechat-dot-assistant/issues/new/choose) · [Security reports](SECURITY.md) · [Protocol in Chinese](docs/protocol.md) · [MIT license](LICENSE)
+
+This independent project is unaffiliated with Tencent and OpenAI. WeChat delivery uses [Tencent’s iLink protocol](https://github.com/Tencent/openclaw-weixin/blob/main/docs/protocol_zh_CN.md).

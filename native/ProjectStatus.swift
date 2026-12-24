@@ -69,11 +69,26 @@ private func inspect() {
   guard apps.count == 1, let app = apps.first else { emit("unavailable") }
   let ax = AXUIElementCreateApplication(app.processIdentifier)
   AXUIElementSetMessagingTimeout(ax, 0.35)
-  guard let window = attr(ax, "AXMainWindow") as! Element? else { emit("no_window") }
-  let panes = find(window, depth: 18, through: ["AXGroup", "AXWebArea", "AXScrollArea"]) {
-    subrole($0) == "AXLandmarkComplementary"
+  // A separate ChatGPT private window may be in front of the Codex window.
+  // Select only a sidebar whose mode switch explicitly identifies Codex.
+  guard let windows = attr(ax, "AXWindows") as? [Element], !windows.isEmpty else {
+    emit("no_window")
   }
-  let nav = panes.flatMap { find($0, depth: 8) { subrole($0) == "AXLandmarkNavigation" } }
+  let modes: Set<String> = ["切换模式，当前模式：Codex", "Switch mode, current mode: Codex"]
+  var nav = [Element]()
+  for window in windows.prefix(12) where attr(window, "AXMinimized") as? Bool != true {
+    let panes = find(window, depth: 18, through: ["AXGroup", "AXWebArea", "AXScrollArea"]) {
+      subrole($0) == "AXLandmarkComplementary"
+    }
+    let sidebars = panes.flatMap { find($0, depth: 8) { subrole($0) == "AXLandmarkNavigation" } }
+    nav = sidebars.filter { sidebar in
+      find(sidebar, depth: 2) {
+        role($0) == "AXPopUpButton"
+          && (modes.contains(string($0, "AXTitle")) || modes.contains(string($0, "AXDescription")))
+      }.count == 1
+    }
+    if !nav.isEmpty { break }
+  }
   let sections = nav.flatMap {
     find($0, depth: 5) { node in
       role(node) == "AXHeading" && ["项目", "Projects"].contains(string(node, "AXTitle"))
@@ -86,7 +101,7 @@ private func inspect() {
   guard lists.count == 1, let list = lists.first else { emit("no_projects") }
   let rows = children(list)
   guard !rows.isEmpty else { emit("no_projects") }
-  var partial = rows.count > 80
+  var partial = windows.count > 1 || rows.count > 80
   var names = [String]()
   var inspected = 0
   for row in rows.prefix(80) {

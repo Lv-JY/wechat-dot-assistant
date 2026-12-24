@@ -1,0 +1,63 @@
+name: "故障报告 / Bug report"
+description: "用模拟内容说明可复现的问题。Use a reproducible example with fictional data."
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        公开内容可被所有人看到。安全问题先阅读 [SECURITY.md](https://github.com/Lv-JY/wechat-dot-assistant/blob/main/SECURITY.md)。
+        Public issues are visible to everyone. Follow the security guide for vulnerabilities.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: "提交前检查 / Privacy check"
+      options:
+        - label: "已去除真实聊天、截图、日志、个人路径、二维码及凭据。No real chats, screenshots, raw logs, personal paths, QR codes or credentials."
+          required: true
+  - type: input
+    id: version
+    attributes:
+      label: "应用版本与安装方式 / Version and install method"
+      placeholder: "v1.0.0 · Install.command"
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: "系统、芯片及客户端版本 / macOS, chip and relevant app versions"
+      description: "只写版本与架构，省略设备名及账号。Omit device and account names."
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: "受影响的功能 / Affected feature"
+      options:
+        - "安装或升级 / Installation or upgrade"
+        - "会话预览 / Sidebar previews"
+        - "配对或私聊 / Pairing or ClawBot chat"
+        - "连接与订阅 / Tunnel or subscription"
+        - "待办与提醒 / Tasks or reminders"
+        - "Dot 同步与备用提醒 / Dot sync or backup alerts"
+        - "其他 / Other"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "复现步骤 / Steps to reproduce"
+      description: "用虚构会话名和测试消息，写明开启的选项。Use fictional names and messages. Include enabled options."
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: "预期与实际结果 / Expected and actual behavior"
+      description: "如涉及推送，区分排队、接口提交和手机实收。For delivery issues, distinguish queued, submitted and received on the phone."
+    validations:
+      required: true
+  - type: textarea
+    id: counters
+    attributes:
+      label: "可选的状态计数 / Optional counters"
+      description: "仅手填相关数字或状态，如 queued、rejected、active。Do not paste the full status output."
