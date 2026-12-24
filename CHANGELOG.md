@@ -1,5 +1,10 @@
 # 更新日志 · Changelog
 
+## 主分支安装脚本 · Main branch installer
+
+- 固定 v1.1.0 两个公开安装包的校验值与 GitHub 备用下载地址。续传仍有进展时可继续重试，连续 5 次无新进展或总计达到 12 次时停止。两个已发布版本的文件保持原样。
+- Pinned both v1.1.0 archive checksums and alternate GitHub download URLs. Interrupted downloads can keep going while new bytes arrive, up to 5 consecutive attempts without progress or 12 attempts overall. Both published releases retain their original files.
+
 ## 1.1.0 · 2026-12-24
 
 - 新增可单独开启的完整私聊同步。邮件草稿、金额和普通链接可以保留在本人微信，发送前尝试遮盖凭据。原有普通同步及微信预览筛选保持不变。

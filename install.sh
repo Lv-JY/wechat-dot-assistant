@@ -21,8 +21,10 @@ fetch() {
   # The destination is always inside our own mktemp directory. Keep any
   # received bytes for retries in this invocation, including a changed CDN URL.
   local primary="$1" dest="$2" alternate="${3:-}" url attempt result display='--silent'
+  local high_water=0 stalled=0 bytes=0 limit=12
+  if [[ -f "$dest" ]]; then high_water="$(/usr/bin/wc -c < "$dest")" || return 23; fi
   if [[ -t 2 ]]; then display='--progress-bar'; fi
-  for attempt in 1 2 3 4 5; do
+  for ((attempt=1; attempt<=limit; attempt++)); do
     url="$primary"
     if [[ -n "$alternate" && $((attempt % 2)) -eq 0 ]]; then url="$alternate"; fi
     if curl --proto '=https' --proto-redir '=https' --tlsv1.2 --connect-timeout 25 \
@@ -40,10 +42,20 @@ fetch() {
       5|6|7|16|18|22|28|35|52|55|56|92) ;;
       *) return "$result" ;;
     esac
-    if (( attempt < 5 )); then
-      printf '下载中断，正在重试 / Retrying download (%s/5)\n' "$((attempt+1))" >&2
-      sleep "$attempt"
+    # A slow link may drop repeatedly despite delivering more of the ZIP.
+    # Count only new bytes past the previous maximum, even after a range reset.
+    bytes=0
+    if [[ -f "$dest" ]]; then bytes="$(/usr/bin/wc -c < "$dest")" || return 23; fi
+    if (( bytes > high_water )); then
+      high_water=$bytes
+      stalled=0
+    else
+      stalled=$((stalled+1))
     fi
+    if (( stalled >= 5 || attempt == limit )); then break; fi
+    printf '下载中断，正在重试 / Retrying download (%s/%s, %s bytes)\n' \
+      "$((attempt+1))" "$limit" "$((bytes+0))" >&2
+    sleep "$((stalled+1))"
   done
   return "$result"
 }

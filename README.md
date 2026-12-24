@@ -31,7 +31,7 @@
 curl -fsSL --retry 3 https://raw.githubusercontent.com/Lv-JY/wechat-dot-assistant/main/install.sh | /bin/bash
 ```
 
-命令使用[主分支安装脚本](install.sh)。同一次安装中，ZIP 下载中断后会自动重试，支持断点续传，备用下载地址也来自 GitHub。需要固定版本时可下载 [v1.1.0 原版脚本](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/install.sh)。
+命令使用[主分支安装脚本](install.sh)。同一次安装中，ZIP 下载中断后会在两个 GitHub 地址间切换并尝试续传。连续 5 次未取得新进展时停止，总计最多尝试 12 次。退出脚本会清理临时文件。需要固定版本时可下载 [v1.1.0 原版脚本](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/install.sh)，原版最多尝试 5 次。
 
 也可以手动下载 [Apple 芯片版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/wechat-dot-assistant-1.1.0-macos-arm64.zip) / [Intel 版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/wechat-dot-assistant-1.1.0-macos-x64.zip)，对照 [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/SHA256SUMS) 验证后解压，双击 `Install.command`。
 

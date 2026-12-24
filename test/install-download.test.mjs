@@ -5,8 +5,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-// Run only the installer's fetch function. PATH contains two offline fixtures,
-// so a test cannot contact GitHub, inspect an installed app or launch a service.
+// The fetch function runs with fake curl and sleep. Only wc reads the temporary
+// file. No test contacts GitHub, inspects an installed app or launches a service.
 const installer = readFileSync(new URL('../install.sh', import.meta.url), 'utf8');
 const download = installer.match(/^fetch\(\) \{[\s\S]*?^\}/mu)?.[0];
 const primary = 'https://github.invalid/asset';
@@ -36,7 +36,7 @@ exit "\${codes[$count]}"
     '--noprofile', '--norc', '-c',
     'set -euo pipefail\n' + download + '\nfetch "$1" "test zip" "$2"',
     'test', primary, alternate,
-  ], { cwd, env: { PATH: cwd, RESULTS: codes.join(' ') }, encoding: 'utf8', timeout: 5000 });
+  ], { cwd, env: { PATH: cwd, RESULTS: codes.join(' ') }, encoding: 'utf8', timeout: 15000 });
   assert.ifError(result.error);
   const calls = read('requests').trim().split('\n');
   for (const line of calls) {
@@ -70,6 +70,28 @@ test('persistent timeouts stop after five attempts and return the last error', (
   const r = exercise(t, [28, 28, 28, 28, 28]);
   assert.equal(r.calls.length, 5);
   assert.equal(r.status, 28);
+});
+
+test('a nearly complete download can resume past five interrupted attempts', (t) => {
+  const r = exercise(t, [28, 18, 28, 56, 28, 0]);
+  assert.equal(r.status, 0);
+  assert.equal(r.calls.length, 6);
+  assert.ok(r.calls[5].includes(alternate));
+  assert.equal(r.body(), 'first-first-complete');
+});
+
+test('redownloading the same bytes after a range reset does not count as progress', (t) => {
+  const r = exercise(t, [56, 33, 56, 28, 28, 28, 0]);
+  assert.equal(r.status, 28);
+  assert.equal(r.calls.length, 6);
+  assert.equal(r.body(), 'first-');
+});
+
+test('even a connection making progress stops after twelve attempts', (t) => {
+  const r = exercise(t, Array(13).fill(18));
+  assert.equal(r.status, 18);
+  assert.equal(r.calls.length, 12);
+  assert.equal(r.body(), 'first-'.repeat(12));
 });
 
 test('a local write error aborts immediately', (t) => {

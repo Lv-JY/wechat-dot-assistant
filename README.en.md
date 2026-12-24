@@ -31,7 +31,7 @@ Run this command in Terminal on your Mac. The installer selects your processor, 
 curl -fsSL --retry 3 https://raw.githubusercontent.com/Lv-JY/wechat-dot-assistant/main/install.sh | /bin/bash
 ```
 
-The command uses the [installer on the main branch](install.sh). It retries interrupted ZIP downloads and can resume them within the same run. Both download sources are on GitHub. For a fixed version, download the [original v1.1.0 installer](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/install.sh).
+The [main branch installer](install.sh) tries to resume interrupted ZIP downloads within the same run, alternating between two GitHub endpoints. It stops after 5 consecutive attempts without new progress or 12 attempts in total. Temporary files are removed on exit. The [original v1.1.0 installer](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/install.sh) is pinned to the release and makes at most 5 attempts.
 
 For manual installation, download the [Apple silicon ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/wechat-dot-assistant-1.1.0-macos-arm64.zip) or [Intel ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/wechat-dot-assistant-1.1.0-macos-x64.zip), check it against [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/SHA256SUMS), extract it and double-click `Install.command`.
 
