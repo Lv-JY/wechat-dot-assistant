@@ -1,5 +1,6 @@
 import { ownerCommand, localCommand } from './commands.mjs';
 import { chatScope, chatTopic, inputLimit } from './conversation.mjs';
+import { directProjectText, projectSnapshot } from './projects.mjs';
 import { noticeScope } from './notices.mjs';
 // Personal text-only iLink channel. The recipient is fixed at QR pairing.
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -7,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { category } from './privacy.mjs';
 
 const base = 'https://ilinkai.weixin.qq.com';
-const baseInfo = { channel_version: '3.0.0/wechat-dot-assistant', bot_agent: 'WeChatDot/0.3.0' };
+const baseInfo = { channel_version: '3.0.0/wechat-dot-assistant', bot_agent: 'WeChatDot/0.3.1' };
 function trustedBase(input) {
   const url = new URL(input || base);
   if (
@@ -137,7 +138,8 @@ export class Pairing {
 }
 
 export class Weixin {
-  constructor(home, store, request = api, channels = () => ({})) {
+  constructor(home, store, request = api, channels = () => ({}), projectReader = undefined) {
+    this.projectReader = projectReader;
     this.channels = channels;
     this.home = home;
     this.db = store;
@@ -267,6 +269,7 @@ export class Weixin {
       m.context_token,
       Date.now(),
       chat ? chatTopic(this.db, scope) : null,
+      chat && directProjectText(m) ? () => projectSnapshot(this.home, text, this.projectReader) : null,
     );
     if (!id) {
       this.ignored.duplicate++;

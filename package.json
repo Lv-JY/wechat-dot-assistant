@@ -1,6 +1,6 @@
 {
   "name": "wechat-dot-assistant",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A read-only WeChat sidebar listener and private, owner-only Dot inbox for macOS.",
   "license": "MIT",
   "type": "module",
@@ -20,6 +20,7 @@
     "scope": "node scripts/scope.mjs",
     "dot-sync": "node scripts/dot-sync.mjs",
     "chat": "node scripts/chat.mjs",
+    "projects": "node scripts/projects.mjs",
     "up": "node scripts/control.mjs start",
     "down": "node scripts/control.mjs stop",
     "restart": "node scripts/control.mjs restart",

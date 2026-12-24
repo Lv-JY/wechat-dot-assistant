@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { category } from './privacy.mjs';
 import { scheduleLabel } from './schedule.mjs';
 import { chatScope, inputLimit, queueChatReply } from './conversation.mjs';
+import { projectKey, projectTTL } from './projects.mjs';
 
 const hour = 3600000,
   day = 24 * hour;
@@ -91,8 +92,14 @@ export class Store {
     const row = this.one('SELECT v FROM settings WHERE k=?', k);
     return row ? this.home.unpack('db:' + k, row.v) : null;
   }
-  makeEvent(kind, unique, data, t = Date.now(), chat = null) {
+  makeEvent(kind, unique, data, t = Date.now(), chat = null, snapshot = null) {
     const id = 'ev_' + this.home.digest(kind + ':' + unique).slice(0, 32);
+    // A redelivered iLink message must not trigger another read of the desktop.
+    if (kind === 'owner' && chat && snapshot) {
+      if (this.one('SELECT id FROM events WHERE id=?', id)) return null;
+      const projects = snapshot();
+      if (projects) data = { ...data, projects };
+    }
     const r = this.run(
       'INSERT OR IGNORE INTO events(id,kind,t,data,next,chat) VALUES (?,?,?,?,?,?)',
       id,
@@ -123,7 +130,7 @@ export class Store {
       e.observedAt,
     );
   }
-  addOwner(unique, text, context, t = Date.now(), chat = null) {
+  addOwner(unique, text, context, t = Date.now(), chat = null, snapshot = null) {
     if (!safe(text) || !context || !unique) return null;
     if (chat && text.length > inputLimit) throw Error('input_too_long');
     return this.makeEvent(
@@ -132,6 +139,7 @@ export class Store {
       { request: chat ? text : text.slice(0, 1500), context },
       t,
       chat,
+      snapshot,
     );
   }
   lastContext(pairedAt, now = Date.now()) {
@@ -150,7 +158,13 @@ export class Store {
       const scope = chatScope(this.home);
       if (!scope || !event.chat.startsWith(scope + '.')) throw Error('chat_disabled');
     }
-    const { context, ...payload } = this.home.unpack('evt:' + id, event.data);
+    const { context, projects, ...payload } = this.home.unpack('evt:' + id, event.data);
+    if (event.chat && !event.decision && projects?.key && projects.key === projectKey(this.home)) {
+      payload.codexProjects =
+        now >= event.t && now - event.t < projectTTL
+          ? projects.report
+          : { state: 'expired', active: [], partial: true };
+    }
     return {
       id,
       kind: event.kind,
@@ -179,7 +193,8 @@ export class Store {
   }
   list(id, now = Date.now()) {
     const ev = this.read(id, now);
-    if (ev.kind !== 'owner' || ev.status !== 'pending') throw Error('owner_request_required');
+    if (ev.kind !== 'owner' || ev.status !== 'pending' || ev.codexProjects)
+      throw Error('owner_request_required');
     return this.all(
       `SELECT t.id,t.title,t.due,o.at AS remind_at FROM tasks t
        LEFT JOIN outgoing o ON o.id='due:'||t.id AND o.status='queued'
@@ -202,9 +217,11 @@ export class Store {
       if (!owner && !['task', 'skip'].includes(action)) throw Error('untrusted_preview');
       if (owner && action === 'skip') throw Error('reply_required');
       let result = { status: action };
-      const context = owner
-        ? this.home.unpack('evt:' + id, this.one('SELECT data FROM events WHERE id=?', id).data).context
+      const original = owner
+        ? this.home.unpack('evt:' + id, this.one('SELECT data FROM events WHERE id=?', id).data)
         : null;
+      if (original?.projects && action !== 'reply') throw Error('reply_required');
+      const context = original?.context ?? null;
       if (action === 'task') {
         const title = input.title?.trim();
         if (!safe(title) || title.length > 120 || /[\r\n]/u.test(title)) throw Error('invalid_title');

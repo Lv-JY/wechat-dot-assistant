@@ -2,6 +2,7 @@
 // The sidebar never calls this function. Other text stays pending for the connected Dot.
 import { scheduleLabel } from './schedule.mjs';
 import { chatState, newTopic } from './conversation.mjs';
+import { projectKey } from './projects.mjs';
 
 export const localCommand = (text) =>
   /^\/(?:ping|status|help|new)$/iu.test(text) || /^\/(?:remind|done|list)\b/iu.test(text);
@@ -86,6 +87,7 @@ export function ownerCommand(db, id, text, created, now = Date.now(), channels =
         ' 项待办。' +
         '\n/status 查看连接和待分析数量\n/list 查看待办\n/remind 10 取快递\n/done 取快递\n' +
         (chatState(db, now).enabled ? '/new 换话题\n' : '') +
+        (projectKey(db.home) ? '/codex 可见的活跃项目\n' : '') +
         (active ? '也可以直接用中文询问。' : '自然语言分析需先在 Dot 里订阅。'),
     );
   }

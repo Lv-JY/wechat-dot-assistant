@@ -372,6 +372,9 @@ private struct ControlPanel: View {
             if d.chat["enabled"] as? Bool == true {
               Text("本人私聊最多附带最近 24 小时内的 8 轮问答。可在 ClawBot 发送 /new 更换话题。")
             }
+            if d.values["projectLookup"] as? Bool == true {
+              Text("仅在本人明确询问时只读查询 Codex 侧栏可见的活跃项目。也可以直接发送 /codex。")
+            }
             Text("“Mac 可见”只统计在机器人预览里完整匹配的提醒。截断或连续消息可能无法核对，实际送达以手机为准。关掉此窗口不会停止后台服务。")
           }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8).font(.callout)
             .foregroundStyle(.secondary)

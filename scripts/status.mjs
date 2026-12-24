@@ -65,6 +65,7 @@ try {
         '· 本次附带上下文',
         status.mcp?.contextReads || 0,
       );
+    if (status.projectLookup) console.log('Codex 活跃项目 · 仅本人明确询问时读取侧栏');
     const sync = status.dotSync;
     if (sync?.enabled)
       console.log(

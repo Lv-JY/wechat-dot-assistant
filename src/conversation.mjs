@@ -69,7 +69,9 @@ export function conversationFor(db, id, now = Date.now()) {
       replies.some((r) => r.seen == null && !['accepted', 'submitted'].includes(r.status))
     )
       continue;
-    const user = db.home.unpack('evt:' + ev.id, ev.data).request;
+    const previous = db.home.unpack('evt:' + ev.id, ev.data);
+    if (previous.projects) continue;
+    const user = previous.request;
     const assistant = replies.map((r) => db.home.unpack('out:' + r.id, r.body).text).join('');
     if (![user, assistant].every((body) => category({ name: '本人私聊', body }) === 'eligible'))
       continue;

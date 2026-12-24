@@ -13,6 +13,7 @@ import { Weixin } from './ilink.mjs';
 import { Tunnel } from './tunnel.mjs';
 import { noticeState } from './notices.mjs';
 import { chatState } from './conversation.mjs';
+import { projectKey } from './projects.mjs';
 
 export function lock(home) {
   const path = join(home.run, 'service.pid');
@@ -98,6 +99,7 @@ export class Service {
       tunnel: this.tunnel.state,
       dotSync: noticeState(this.db),
       chat: chatState(this.db),
+      projectLookup: Boolean(projectKey(this.home)),
       bot: {
         state: this.bot.state,
         received: this.bot.received,
