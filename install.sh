@@ -78,16 +78,16 @@ get_archive() {
   download="$(mktemp -d "${TMPDIR:-/tmp}/wxd-download.XXXXXXXX")"
   local file="wechat-dot-assistant-$version-macos-$cpu.zip"
   local asset='' alternate=''
-  # Public v1.0.0 release metadata. The packager supplies its own SHA for
+  # Public v1.1.0 release metadata. The packager supplies its own SHA for
   # freshly built local archives. New releases never inherit these pins.
   if [[ -z "$expected" ]]; then
     case "$version/$cpu" in
-      1.0.0/arm64)
-        asset=933676802
-        expected='31dc24c5f946ca1cd1662780da7926f39b9a9613d3bc06e4aed079290c3b8a5b' ;;
-      1.0.0/x64)
-        asset=933676805
-        expected='bc731b8d1b79f057e8b7d5628be7fb083efb1dc7e8bdafe29ff9b1d6d076dac3' ;;
+      1.1.0/arm64)
+        asset=934104995
+        expected='8f491ba1c63580ff8497c3db70fe3f28349b0d79e37e1328fd24c7b26bb266fb' ;;
+      1.1.0/x64)
+        asset=934105003
+        expected='d2fd847aceb44a1cbd5845ab92e2cdeeb11ef20b5e9b0a5a6d2920902ed1ceac' ;;
     esac
   fi
   if [[ -n "$asset" ]]; then alternate="https://api.github.com/repos/$repo/releases/assets/$asset"; fi
