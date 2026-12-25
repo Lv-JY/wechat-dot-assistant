@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { homeDir } from '../src/home.mjs';
 try {
   const status = JSON.parse(readFileSync(join(homeDir(), 'run', 'status.json'), 'utf8'));
-  const alive = status.mode !== 'stopped' && Math.abs(Date.now() - Date.parse(status.updated)) < 20000;
+  const alive =
+    status.mode !== 'stopped' && Math.abs(Date.now() - Date.parse(status.updated)) < 20000;
   if (process.argv.includes('--json')) console.log(JSON.stringify({ alive, ...status }, null, 2));
   else {
     const r = status.reader;
@@ -29,6 +30,28 @@ try {
       '· 测试标记',
       r.markers,
     );
+    if (r.unavailableByReason && r.unavailable > 0) {
+      const labels = {
+        screen_locked: '锁屏',
+        no_session: '桌面不可用',
+        wechat_offline: '微信未运行',
+        permission_required: '权限不足',
+        multiple_instances: '多个实例',
+        no_window: '无窗口',
+        no_sidebar: '无列表',
+        empty_sidebar: '空列表',
+        ambiguous_sidebar: '多个列表',
+        other: '其他',
+      };
+      console.log(
+        '微信列表未读取次数（与私聊分开统计）',
+        Object.entries(r.unavailableByReason)
+          .map(([k, n]) => (labels[k] || '其他') + ' ' + n)
+          .join(' · '),
+        '· 长间隔后恢复',
+        r.gaps,
+      );
+    }
     console.log(
       '私有隧道',
       status.tunnel,
@@ -65,7 +88,27 @@ try {
         '· 本次附带上下文',
         status.mcp?.contextReads || 0,
       );
-    if (status.projectLookup) console.log('Codex 活跃项目 · 仅本人明确询问时读取侧栏');
+    if (status.personalChat) console.log('本人私聊扩展已开启 · 保留普通数字、金额和链接');
+    if (status.projectLookup) {
+      const q = status.projectQueries ?? {};
+      if (status.projectBackground) console.log('锁屏查询已启用 · 仅有历史记录', q.recorded || 0);
+      if (status.projectProgress)
+        console.log('Codex 进度与结果已启用 · 本次附带近期答复', q.withUpdates || 0);
+      console.log(
+        'Codex 只读查询 · 本次启动后',
+        q.queries || 0,
+        '· 追问',
+        q.followUps || 0,
+        '· 本机补答',
+        q.local || 0,
+        '· Dot 原答',
+        q.dot || 0,
+        '· 答复校正',
+        q.corrected || 0,
+        '· 无读数',
+        q.noData || 0,
+      );
+    }
     if (status.activity?.enabled) {
       const a = status.activity;
       console.log(

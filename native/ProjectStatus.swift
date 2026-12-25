@@ -66,6 +66,7 @@ private func inspect() {
   else { emit("screen_locked") }
   guard AXIsProcessTrusted() else { emit("permission_required") }
   let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex")
+  guard !apps.isEmpty else { emit("no_app") }
   guard apps.count == 1, let app = apps.first else { emit("unavailable") }
   let ax = AXUIElementCreateApplication(app.processIdentifier)
   AXUIElementSetMessagingTimeout(ax, 0.35)

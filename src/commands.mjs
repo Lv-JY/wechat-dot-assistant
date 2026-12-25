@@ -1,8 +1,8 @@
 // Explicit owner commands are available even when the cloud subscription is offline.
 // The sidebar never calls this function. Other text stays pending for the connected Dot.
 import { scheduleLabel } from './schedule.mjs';
-import { chatState, newTopic } from './conversation.mjs';
-import { projectKey } from './projects.mjs';
+import { chatState, newTopic, personalKey } from './conversation.mjs';
+import { projectKey, progressEnabled } from './projects.mjs';
 
 export const localCommand = (text) =>
   /^\/(?:ping|status|help|new)$/iu.test(text) || /^\/(?:remind|done|list)\b/iu.test(text);
@@ -51,6 +51,28 @@ export function ownerCommand(db, id, text, created, now = Date.now(), channels =
             shortCount(chat.pending) +
             '。',
         );
+      if (personalKey(db.home)) lines.push('本人私聊扩展已开启。');
+      if (projectKey(db.home)) {
+        const q = state.projectQueries ?? db.projectReplies.counts;
+        lines.push(
+          'Codex 项目查询已开启。本次启动后查询 ' +
+            shortCount(q.queries) +
+            ' 次，追问 ' +
+            shortCount(q.followUps) +
+            ' 次，本机补答 ' +
+            shortCount(q.local) +
+            ' 次。',
+        );
+        lines.push(
+          'Dot 原答 ' +
+            shortCount(q.dot || 0) +
+            ' 次，本机校正 ' +
+            shortCount(q.corrected || 0) +
+            ' 次。',
+        );
+        if (progressEnabled(db.home))
+          lines.push('进度与结果已开启，附带近期答复 ' + shortCount(q.withUpdates || 0) + ' 次。');
+      }
       lines.push(
         '近 24 小时的预览（含测试）',
         '无需提醒 ' +
@@ -125,7 +147,8 @@ export function ownerCommand(db, id, text, created, now = Date.now(), channels =
         ' 项待办。' +
         '\n/status 查看连接和待分析数量\n/list 查看待办\n/remind 10 取快递\n/done 取快递\n' +
         (chatState(db, now).enabled ? '/new 换话题\n' : '') +
-        (projectKey(db.home) ? '/codex 可见的活跃项目\n' : '') +
+        (projectKey(db.home) ? '/codex 查看活跃项目，可在五分钟内追问“第二个呢”\n' : '') +
+        (progressEnabled(db.home) ? '/codex progress 查进展，/codex latest 查最近任务答复\n' : '') +
         (active ? '也可以直接用中文询问。' : '自然语言分析需先在 Dot 里订阅。'),
     );
   }
@@ -161,6 +184,10 @@ export function ownerCommand(db, id, text, created, now = Date.now(), channels =
   if (/^\/(?:remind|done|list)\b/iu.test(text)) return reply('请发送 /help 查看命令格式。');
   // A local receipt gives the owner an actionable response while retaining the message for Dot.
   if (!active) {
+    if (db.projectReplies?.waiting.has(id)) {
+      db.projectReplies.tick(now);
+      return;
+    }
     db.queue(
       'offline:' + id,
       '已收到。Dot 尚未订阅，消息会在本机保留最多一天。可以先发 /help 使用本地待办。',

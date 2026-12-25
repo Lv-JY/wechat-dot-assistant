@@ -13,8 +13,8 @@ import { Weixin } from './ilink.mjs';
 import { Tunnel } from './tunnel.mjs';
 import { noticeState } from './notices.mjs';
 import { DotActivity } from './activity.mjs';
-import { chatState } from './conversation.mjs';
-import { projectKey } from './projects.mjs';
+import { chatState, personalKey } from './conversation.mjs';
+import { projectKey, progressEnabled, backgroundEnabled } from './projects.mjs';
 
 export function lock(home) {
   const path = join(home.run, 'service.pid');
@@ -76,6 +76,7 @@ export class Service {
   createBot() {
     return new Weixin(this.home, this.db, undefined, () => ({
       reader: this.config.enabled ? this.obs.metrics.lastState : 'counts_only',
+      projectQueries: this.db.projectReplies.counts,
       tunnel: this.tunnel.state,
       delivery: this.events.last,
       dotSync: noticeState(this.db),
@@ -104,7 +105,11 @@ export class Service {
       dotSync: noticeState(this.db),
       activity: this.activity.status(),
       chat: chatState(this.db),
+      personalChat: Boolean(personalKey(this.home)),
       projectLookup: Boolean(projectKey(this.home)),
+      projectProgress: progressEnabled(this.home),
+      projectBackground: backgroundEnabled(this.home),
+      projectQueries: { ...this.db.projectReplies.counts },
       bot: {
         state: this.bot.state,
         received: this.bot.received,
@@ -194,6 +199,11 @@ export class Service {
           this.track(this.bot.run());
         }
         if (this.tunnel.state === 'ready') this.track(this.events.flush());
+        try {
+          this.db.projectReplies.tick();
+        } catch {
+          this.count.storageErrors++;
+        }
         this.track(this.bot.flush());
       }, 1500),
     );

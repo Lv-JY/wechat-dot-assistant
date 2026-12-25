@@ -44,6 +44,21 @@ export function recent(stamp, now) {
   return elapsed <= 2 || elapsed === 1439;
 }
 
+// Failures count polling attempts, never incoming messages. Keep the state
+// vocabulary fixed so no accessibility text can become a metric name or value.
+const readerStates = new Set([
+  'ok',
+  'screen_locked',
+  'no_session',
+  'wechat_offline',
+  'permission_required',
+  'multiple_instances',
+  'no_window',
+  'no_sidebar',
+  'empty_sidebar',
+  'ambiguous_sidebar',
+]);
+
 export class Observer {
   constructor(options = {}, key = randomBytes(32)) {
     this.options = options;
@@ -55,6 +70,8 @@ export class Observer {
       frames: 0,
       ok: 0,
       unavailable: 0,
+      unavailableByReason: {},
+      lastGoodAt: null,
       transitions: 0,
       gaps: 0,
       baseline: 0,
@@ -77,14 +94,16 @@ export class Observer {
   }
   observe(frame, onBotEcho) {
     const m = this.metrics;
-    m.frames++;
     const now = frame.sampledAt;
-    if (!Number.isSafeInteger(now) || !Array.isArray(frame.rows)) throw new Error('invalid frame');
-    if (m.lastState !== frame.state && m.frames > 1) m.transitions++;
-    m.lastState = String(frame.state)
-      .replace(/[^a-z_]/gu, '')
-      .slice(0, 32);
-    if (frame.state !== 'ok') {
+    if (!Number.isSafeInteger(now) || Math.abs(now) > 8.64e15 || !Array.isArray(frame.rows))
+      throw new Error('invalid frame');
+    m.frames++;
+    const state = readerStates.has(frame.state) ? frame.state : 'other';
+    if (m.lastState !== state && m.frames > 1) m.transitions++;
+    m.lastState = state;
+    if (state !== 'ok') {
+      const counts = m.unavailableByReason;
+      counts[state] = (counts[state] || 0) + 1;
       if (
         [
           'screen_locked',
@@ -104,6 +123,7 @@ export class Observer {
       this.initial = true;
     }
     this.lastGood = now;
+    m.lastGoodAt = new Date(now).toISOString();
     const parsed = frame.rows.map(parseRow).filter(Boolean);
     m.rows += parsed.length;
     m.invalid += frame.rows.length - parsed.length;

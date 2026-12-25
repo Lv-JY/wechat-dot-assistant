@@ -101,7 +101,8 @@ test('deny list wins over allow, including a named bot in a group', () => {
   assert.equal(category({ ...content, body: '某助手：你好' }, { deny: ['某助手'] }), 'excluded');
 });
 test('timestamps work across noon, midnight, and localized displays', () => {
-  for (const stamp of ['下午2:50', '14:50', '2:50 PM', '14:48']) assert.equal(recent(stamp, now), true);
+  for (const stamp of ['下午2:50', '14:50', '2:50 PM', '14:48'])
+    assert.equal(recent(stamp, now), true);
   for (const stamp of ['14:46', '昨天', '上午2:50', '26:50', 'invalid'])
     assert.equal(recent(stamp, now), false);
   assert.ok(recent('23:59', new Date(2026, 2, 4, 0, 1).getTime()));
@@ -112,7 +113,8 @@ test('initial state, unchanged previews, clearing counts, and old scrolled rows 
   assert.equal(o.observe(frame([r])).length, 0);
   assert.equal(o.observe(frame([r], now + 1000)).length, 0);
   assert.equal(
-    o.observe(frame([row('小组', '请确认清单'), row('更早', '历史记录', '昨天')], now + 2000)).length,
+    o.observe(frame([row('小组', '请确认清单'), row('更早', '历史记录', '昨天')], now + 2000))
+      .length,
     0,
   );
   assert.equal(o.observe(frame([row('小组', '更新清单')], now + 3000)).length, 1);
@@ -161,4 +163,35 @@ test('a silent channel cannot generate new events from repeated sampling', () =>
   for (let i = 1; i < 1000; i++) assert.equal(o.observe(frame(rows, now + i * 1000)).length, 0);
   assert.equal(o.metrics.changed, 0);
   assert.equal(o.metrics.rows, 10000);
+});
+
+test('sampling diagnostics distinguish paused checks, hidden windows and errors without message text', () => {
+  const o = new Observer();
+  o.observe(frame([row()]));
+  for (const [i, state] of [
+    'screen_locked',
+    'screen_locked',
+    'no_window',
+    'no_sidebar',
+    'permission_required',
+    'private_data',
+    '__proto__',
+  ].entries()) {
+    o.observe(frame([], now + 3000 * (i + 1), state));
+  }
+  o.observe(frame([row()], now + 30000));
+  const m = o.metrics;
+  assert.deepEqual(m.unavailableByReason, {
+    screen_locked: 2,
+    no_window: 1,
+    no_sidebar: 1,
+    permission_required: 1,
+    other: 2,
+  });
+  assert.equal(m.frames, m.ok + m.unavailable);
+  assert.equal(m.gaps, 1);
+  assert.equal(m.lastGoodAt, new Date(now + 30000).toISOString());
+  assert.doesNotMatch(JSON.stringify(m), /private_data|__proto__|示例群/);
+  assert.throws(() => o.observe(frame([], Number.MAX_SAFE_INTEGER)));
+  assert.equal(m.frames, 9);
 });

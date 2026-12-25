@@ -2,8 +2,17 @@ import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { category } from './privacy.mjs';
 import { scheduleLabel } from './schedule.mjs';
-import { chatScope, inputLimit, queueChatReply } from './conversation.mjs';
-import { projectKey, projectTTL } from './projects.mjs';
+import {
+  chatScope,
+  chatTopic,
+  inputLimit,
+  queueChatReply,
+  personalKey,
+  validPersonalReply,
+} from './conversation.mjs';
+import { groundedReply, projectKey, projectTTL } from './projects.mjs';
+import { ProjectReplies } from './project-replies.mjs';
+import { personalText } from './personal-text.mjs';
 import { validFullNotice } from './notices.mjs';
 
 const hour = 3600000,
@@ -52,6 +61,8 @@ export class Store {
     if (!columns.includes('seen')) this.db.exec('ALTER TABLE outgoing ADD COLUMN seen INTEGER');
     // A crash after transmission has ambiguous delivery. Do not repeat it.
     this.db.exec("UPDATE outgoing SET status='uncertain' WHERE status='sending'");
+    this.projectReplies = new ProjectReplies(this);
+    this.projectReplies.restore();
   }
   run(sql, ...params) {
     return this.db.prepare(sql).run(...params);
@@ -87,7 +98,8 @@ export class Store {
   }
   set(k, v) {
     if (v === null) this.run('DELETE FROM settings WHERE k=?', k);
-    else this.run('INSERT OR REPLACE INTO settings(k,v) VALUES(?,?)', k, this.home.pack('db:' + k, v));
+    else
+      this.run('INSERT OR REPLACE INTO settings(k,v) VALUES(?,?)', k, this.home.pack('db:' + k, v));
   }
   get(k) {
     const row = this.one('SELECT v FROM settings WHERE k=?', k);
@@ -99,7 +111,12 @@ export class Store {
     if (kind === 'owner' && chat && snapshot) {
       if (this.one('SELECT id FROM events WHERE id=?', id)) return null;
       const projects = snapshot();
-      if (projects) data = { ...data, projects };
+      if (projects) {
+        const personal = projects.report.updates?.some((u) => u.summary && !safe(u.summary))
+          ? personalKey(this.home)
+          : null;
+        data = { ...data, projects, ...(personal ? { personal } : {}) };
+      }
     }
     const r = this.run(
       'INSERT OR IGNORE INTO events(id,kind,t,data,next,chat) VALUES (?,?,?,?,?,?)',
@@ -110,6 +127,8 @@ export class Store {
       t,
       chat,
     );
+    if (r.changes && kind === 'owner' && data.projects)
+      this.projectReplies.track(id, t, data.projects.report);
     return r.changes ? id : null;
   }
   addPreview(e) {
@@ -131,13 +150,24 @@ export class Store {
       e.observedAt,
     );
   }
-  addOwner(unique, text, context, t = Date.now(), chat = null, snapshot = null) {
-    if (!safe(text) || !context || !unique) return null;
+  addOwner(unique, text, context, t = Date.now(), chat = null, snapshot = null, personal = null) {
+    if (!context || !unique) return null;
+    if (personal) {
+      const scope = chatScope(this.home);
+      if (
+        !scope ||
+        !chat?.startsWith(scope + '.') ||
+        personal !== personalKey(this.home) ||
+        !text ||
+        personalText(text) !== text
+      )
+        return null;
+    } else if (!safe(text)) return null;
     if (chat && text.length > inputLimit) throw Error('input_too_long');
     return this.makeEvent(
       'owner',
       unique,
-      { request: chat ? text : text.slice(0, 1500), context },
+      { request: chat ? text : text.slice(0, 1500), context, ...(personal ? { personal } : {}) },
       t,
       chat,
       snapshot,
@@ -159,7 +189,11 @@ export class Store {
       const scope = chatScope(this.home);
       if (!scope || !event.chat.startsWith(scope + '.')) throw Error('chat_disabled');
     }
-    const { context, projects, ...payload } = this.home.unpack('evt:' + id, event.data);
+    const { context, projects, personal, ...payload } = this.home.unpack('evt:' + id, event.data);
+    if (projects && event.chat !== chatTopic(this, chatScope(this.home)))
+      return { id, kind: event.kind, status: 'cancelled' };
+    if (personal && personal !== personalKey(this.home))
+      return { id, kind: event.kind, status: 'cancelled' };
     if (event.chat && !event.decision && projects?.key && projects.key === projectKey(this.home)) {
       payload.codexProjects =
         now >= event.t && now - event.t < projectTTL
@@ -174,8 +208,11 @@ export class Store {
       ...payload,
     };
   }
-  queue(id, text, when, now, task = null, context = null) {
-    if (id.startsWith('dot:') && id.includes(':full-')) {
+  queue(id, text, when, now, task = null, context = null, projectGuard, personalProof) {
+    if (personalProof) {
+      if (task || !validPersonalReply(this.home, id, text, personalProof))
+        throw Error('unsafe_output');
+    } else if (id.startsWith('dot:') && id.includes(':full-')) {
       if (task || context || !validFullNotice(this.home, id, text)) throw Error('unsafe_output');
     } else if (!safe(text) || text.length > 1400) throw Error('unsafe_output');
     this.run(
@@ -184,7 +221,7 @@ export class Store {
       task,
       when,
       now,
-      this.home.pack('out:' + id, { text, context }),
+      this.home.pack('out:' + id, { text, context, projectGuard, personalProof }),
       'queued',
     );
   }
@@ -210,7 +247,7 @@ export class Store {
       remindAt: iso(r.remind_at),
     }));
   }
-  decide(input, now = Date.now()) {
+  decide(input, now = Date.now(), source = 'dot') {
     const { id, action } = input;
     return this.tx(() => {
       const ev = this.read(id, now);
@@ -227,7 +264,8 @@ export class Store {
       const context = original?.context ?? null;
       if (action === 'task') {
         const title = input.title?.trim();
-        if (!safe(title) || title.length > 120 || /[\r\n]/u.test(title)) throw Error('invalid_title');
+        if (!safe(title) || title.length > 120 || /[\r\n]/u.test(title))
+          throw Error('invalid_title');
         const due = parseTime(input.dueAt, now),
           requested = parseTime(input.remindAt, now);
         if (
@@ -270,7 +308,13 @@ export class Store {
           }
         }
         if (owner || !duplicate) {
-          const label = duplicate ? '已在待办中' : confirm ? '待确认' : owner ? '已记录' : '待办建议';
+          const label = duplicate
+            ? '已在待办中'
+            : confirm
+              ? '待确认'
+              : owner
+                ? '已记录'
+                : '待办建议';
           const timing = scheduleLabel(due, scheduled);
           const note =
             label +
@@ -278,7 +322,9 @@ export class Store {
             title +
             (timing ? '\n' + timing : '') +
             (!owner
-              ? '\n来源 ' + ev.source + (ev.truncated || ev.possibleMissing ? '（预览可能不完整）' : '')
+              ? '\n来源 ' +
+                ev.source +
+                (ev.truncated || ev.possibleMissing ? '（预览可能不完整）' : '')
               : '');
           this.queue('ack:' + id, note, now, now, taskId, context);
         }
@@ -291,8 +337,21 @@ export class Store {
         };
       } else if (action === 'reply') {
         const topic = this.one('SELECT chat FROM events WHERE id=?', id).chat;
-        if (topic) queueChatReply(this, id, topic, input.reply, context, now);
-        else this.queue('reply:' + id, input.reply, now, now, null, context);
+        if (topic) {
+          if (original?.projects && !ev.codexProjects) throw Error('project_access_revoked');
+          const report = ev.codexProjects;
+          const guard =
+            report && report.state !== 'expired'
+              ? { key: original.projects.key, topic, until: Date.parse(ev.observedAt) + projectTTL }
+              : undefined;
+          const answer = groundedReply(report, input.reply, Boolean(personalKey(this.home)));
+          if (guard) guard.local = source === 'local' || answer !== input.reply;
+          queueChatReply(this, id, topic, answer, context, now, guard);
+          if (report && source === 'dot') {
+            if (answer !== input.reply) this.projectReplies.counts.corrected++;
+            else this.projectReplies.counts.dot++;
+          }
+        } else this.queue('reply:' + id, input.reply, now, now, null, context);
       } else if (action === 'done') {
         const row = this.one('SELECT * FROM tasks WHERE id=? AND closed IS NULL', input.taskId);
         if (!row) throw Error('unknown_task');
@@ -361,9 +420,16 @@ export class Store {
   observeEcho(body, now = Date.now()) {
     const compact = (s) => s.normalize('NFKC').replace(/[\s\p{Cf}\[\]【】]/gu, '');
     const raw = compact(body);
-    const prefix = raw.startsWith('Dot') ? 'Dot' : '微信待办';
+    const prefix = raw.startsWith('Dot')
+      ? 'Dot'
+      : raw.startsWith('微信待办本机查询·')
+        ? '微信待办本机查询·'
+        : '微信待办';
     if (!raw.startsWith(prefix)) return false;
-    const text = prefix === 'Dot' ? raw.slice(3).replace(/^\d+\/\d+·/u, '') : raw.slice(prefix.length);
+    const text =
+      prefix !== '微信待办'
+        ? raw.slice(prefix.length).replace(/^\d+\/\d+·/u, '')
+        : raw.slice(prefix.length);
     if (!text) return false;
     const recent = this.all(
       "SELECT id,body,seen FROM outgoing WHERE attempted>=? AND attempted<=? AND status IN ('sending','submitted','accepted','uncertain') ORDER BY attempted DESC LIMIT 51",
@@ -373,13 +439,13 @@ export class Store {
     if (recent.length > 50) return false;
     const matches = recent.filter(
       (r) =>
-        r.id.startsWith('chat:') === (prefix === 'Dot') &&
+        r.id.startsWith('chat:') === (prefix !== '微信待办') &&
         compact(this.home.unpack('out:' + r.id, r.body).text) === text,
     );
     if (matches.length !== 1 || matches[0].seen != null) return false;
     return (
-      this.run('UPDATE outgoing SET seen=? WHERE id=? AND seen IS NULL', now, matches[0].id).changes ===
-      1
+      this.run('UPDATE outgoing SET seen=? WHERE id=? AND seen IS NULL', now, matches[0].id)
+        .changes === 1
     );
   }
   prune(now = Date.now()) {
@@ -388,6 +454,17 @@ export class Store {
       "UPDATE events SET decision='cancelled',next=NULL WHERE chat IS NOT NULL AND chat NOT GLOB ? AND decision IS NULL",
       scope ? scope + '.*' : '',
     );
+    for (const event of this.all(
+      'SELECT id,data FROM events WHERE chat IS NOT NULL AND decision IS NULL AND t>?',
+      now - day,
+    )) {
+      const owner = this.home.unpack('evt:' + event.id, event.data);
+      if (owner.personal && owner.personal !== personalKey(this.home))
+        this.run(
+          "UPDATE events SET decision='cancelled',next=NULL WHERE id=? AND decision IS NULL",
+          event.id,
+        );
+    }
     this.run('DELETE FROM events WHERE t<?', now - day);
     this.run("DELETE FROM outgoing WHERE at<? AND status!='sending'", now - day);
     this.run('DELETE FROM tasks WHERE closed IS NOT NULL AND closed<?', now - 7 * day);

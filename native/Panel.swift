@@ -77,6 +77,24 @@ struct Snapshot {
     default: return "请显示微信会话栏"
     }
   }
+  var checksHint: String {
+    guard let counts = reader["unavailableByReason"] as? Fields else {
+      return "未读到列表 \(count(reader, "unavailable")) 次。旧版未记录具体原因。"
+    }
+    let groups = [
+      ("锁屏暂停", ["screen_locked", "no_session"]),
+      ("窗口或列表不可见", ["no_window", "no_sidebar", "empty_sidebar", "ambiguous_sidebar"]),
+      ("微信未运行", ["wechat_offline"]),
+      ("权限不足", ["permission_required"]),
+      ("多个微信", ["multiple_instances"]),
+      ("其他", ["other"]),
+    ]
+    let parts = groups.compactMap { name, keys -> String? in
+      let number = keys.reduce(0) { $0 + count(counts, $1) }
+      return number == 0 ? nil : "\(name) \(number) 次"
+    }
+    return parts.isEmpty ? "本次启动后每次检查都读到了列表。" : parts.joined(separator: " · ")
+  }
   var botHint: String {
     guard active else { return "服务尚未运行" }
     switch bot["state"] as? String {
@@ -100,8 +118,12 @@ struct Snapshot {
   }
   var text: String {
     if !active { return "启动后以当前会话列表为基准，不补读聊天历史。" }
-    if locked { return "解锁后会重新建立基准，锁屏期间的预览可能遗漏。" }
-    if !reading { return readerHint + "。恢复后可再次检查采样计数。" }
+    if locked {
+      return (canReply && subscribed ? "ClawBot 私聊仍已连接。" : "") + "解锁后恢复读取，锁屏期间的会话预览可能遗漏。"
+    }
+    if !reading {
+      return readerHint + "。" + (canReply && subscribed ? "ClawBot 私聊仍已连接。" : "恢复后可检查采样计数。")
+    }
     if !connected { return tunnelHint + "。已筛选的预览在本机保留最多 24 小时。请检查 Mac 网络和隧道状态。" }
     if !canReply {
       if online { return "微信已配对。最近 24 小时没有可用的私聊，请给 ClawBot 发 /ping 恢复推送。" }
@@ -191,6 +213,9 @@ private struct Tile: View {
       guard data.active,
         (action == "scope" && ["counts-only", "all-filtered"].contains(value))
           || (action == "dot-sync" && ["all", "full"].contains(value))
+          || (action == "chat" && ["personal-on", "personal-off"].contains(value))
+          || (action == "projects"
+            && ["progress-on", "progress-off", "background-on", "background-off"].contains(value))
           || (action == "dot-watch" && ["on", "off"].contains(value) && data.privateSync)
           || (action == "dot-watch" && value == "text" && data.fullSync)
           || (["chat", "projects", "dot-sync"].contains(action) && ["on", "off"].contains(value))
@@ -312,12 +337,27 @@ private struct Feature: Identifiable {
   let available: Bool
   var action: String { enabled ? "关闭" : "开启" }
   var value: String {
+    if id == "personal" { return enabled ? "personal-off" : "personal-on" }
+    if id == "background" { return enabled ? "background-off" : "background-on" }
+    if id == "progress" { return enabled ? "progress-off" : "progress-on" }
     if id == "full" { return enabled ? "all" : "full" }
     if id == "all" { return enabled ? "on" : "all" }
     if id == "scope" { return enabled ? "counts-only" : "all-filtered" }
     return enabled ? "off" : "on"
   }
   var confirmation: String {
+    if id == "personal" && !enabled {
+      return
+        "你给 ClawBot 直接发送的个人文字和 Dot 答复可包含金额、公开链接、邮件与实验数据。相关内容会交给私人 Dot，可能留在微信及对话上下文中。程序尽量隐藏凭据，仍可能漏判。只对本人私聊有效。"
+    }
+    if id == "background" && !enabled {
+      return
+        "即使 Mac 锁屏或 Codex 窗口隐藏，配对本人也能查询本机最近项目记录。只查列表时提供名称和记录时间，追问进度时提供助手更新要点。不会读取锁屏画面。电脑休眠或离线时需等待恢复。"
+    }
+    if id == "progress" && !enabled {
+      return
+        "只在本人用文字问进展或结果时，读取这台 Mac 近七天相关项目中最新的 Codex 助手答复，过滤后发给私人 Dot 和本人微信。项目正文可能包含工作资料，自动过滤可能漏判。关闭后将清除追问关联，已经发出的内容无法撤回。"
+    }
     if id == "full" {
       return enabled
         ? "恢复普通私聊同步，停用备用提醒并取消尚未发送的旧同步消息。请刷新插件并更新 Dot 指令。"
@@ -351,6 +391,10 @@ struct FeatureSettings: View {
         detail: "新提问可附带近一天同话题的 8 轮微信问答。开启后将连续对话说明发给 Dot。",
         enabled: chat, available: paired),
       Feature(
+        id: "personal", icon: "person.text.rectangle", title: "本人私聊扩展",
+        detail: "本人直接问答可保留普通数字、金额和链接，尽量遮盖凭据。会话预览仍按原规则筛选。",
+        enabled: d.values["personalChat"] as? Bool == true, available: chat),
+      Feature(
         id: "dot-sync", icon: "bell.badge", title: "Dot 消息同步",
         detail: "向本人微信同步提醒、进展和结果。请刷新插件工具并给 Dot 发送对应的同步说明。",
         enabled: d.notices["enabled"] as? Bool == true, available: paired),
@@ -365,8 +409,18 @@ struct FeatureSettings: View {
         enabled: d.fullSync, available: d.privateSync),
       Feature(
         id: "projects", icon: "folder", title: "Codex 项目查询",
-        detail: "需先开启连续对话。本人明确发文字询问时，提供可见的活跃项目名和状态。",
+        detail: "本人发文字询问时，只读活跃项目名和状态。五分钟内可按上次列表继续追问。",
         enabled: d.values["projectLookup"] as? Bool == true, available: chat),
+      Feature(
+        id: "progress", icon: "text.magnifyingglass", title: "Codex 进度与结果",
+        detail: "问进度时，附上相关项目最近的助手答复要点。只读，不执行任务。",
+        enabled: d.values["projectProgress"] as? Bool == true,
+        available: d.values["projectLookup"] as? Bool == true),
+      Feature(
+        id: "background", icon: "moon", title: "Codex 锁屏查询",
+        detail: "锁屏或窗口隐藏时，可查注明时间的本机记录。实时状态可能无法核实。",
+        enabled: d.values["projectBackground"] as? Bool == true,
+        available: d.values["projectProgress"] as? Bool == true),
       Feature(
         id: "scope", icon: "sidebar.left", title: "微信会话预览",
         detail: d.mode == "allowlist"
@@ -379,32 +433,35 @@ struct FeatureSettings: View {
       Text("功能设置").font(.system(size: 22, weight: .semibold))
       Text("聊天与提醒只发给配对本人。你可以随时关闭这些功能。")
         .font(.callout).foregroundStyle(.secondary)
-      VStack(spacing: 0) {
-        ForEach(features) { f in
-          if f.id != "chat" { Divider() }
-          HStack(alignment: .center, spacing: 14) {
-            Image(systemName: f.icon).font(.system(size: 18))
-              .foregroundStyle(f.enabled ? green : .secondary)
-              .frame(width: 36, height: 36)
-              .background(
-                green.opacity(f.enabled ? 0.11 : 0.04), in: RoundedRectangle(cornerRadius: 10))
-            VStack(alignment: .leading, spacing: 5) {
-              HStack(spacing: 8) {
-                Text(f.title).fontWeight(.semibold)
-                Text(f.enabled ? "已开启" : "未开启").font(.caption)
-                  .foregroundStyle(f.enabled ? green : .secondary)
+      ScrollView {
+        VStack(spacing: 0) {
+          ForEach(features) { f in
+            if f.id != "chat" { Divider() }
+            HStack(alignment: .center, spacing: 14) {
+              Image(systemName: f.icon).font(.system(size: 18))
+                .foregroundStyle(f.enabled ? green : .secondary)
+                .frame(width: 36, height: 36)
+                .background(
+                  green.opacity(f.enabled ? 0.11 : 0.04), in: RoundedRectangle(cornerRadius: 10))
+              VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 8) {
+                  Text(f.title).fontWeight(.semibold)
+                  Text(f.enabled ? "已开启" : "未开启").font(.caption)
+                    .foregroundStyle(f.enabled ? green : .secondary)
+                }
+                Text(f.detail).font(.system(size: 12)).lineSpacing(2).foregroundStyle(.secondary)
+                  .fixedSize(horizontal: false, vertical: true)
               }
-              Text(f.detail).font(.system(size: 12)).lineSpacing(2).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            Button(f.action) { control.selected = f }
-              .accessibilityLabel(f.action + f.title)
-              .disabled(control.busy || !control.data.active || (!f.available && !f.enabled))
-          }.padding(.vertical, 14)
-        }
-      }.padding(.horizontal, 16)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 13))
+              Spacer(minLength: 0)
+              Button(f.action) { control.selected = f }
+                .accessibilityLabel(f.action + f.title)
+                .disabled(control.busy || !control.data.active || (!f.available && !f.enabled))
+            }.padding(.vertical, 14)
+          }
+        }.padding(.horizontal, 16)
+          .background(
+            Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 13))
+      }.frame(height: min(590, max(340, (NSScreen.main?.visibleFrame.height ?? 800) - 242)))
       HStack(spacing: 12) {
         Text(
           control.note.isEmpty
@@ -419,8 +476,13 @@ struct FeatureSettings: View {
         Alert(
           title: Text(item.action + item.title + "？"), message: Text(item.confirmation),
           primaryButton: .default(Text(item.id == "scope" ? "保存并重启" : item.action)) {
-            control.run(
-              ["all", "full"].contains(item.id) ? "dot-sync" : item.id, setting: item.value)
+            let command =
+              [
+                "all": "dot-sync", "full": "dot-sync", "progress": "projects",
+                "background": "projects", "personal": "chat",
+              ][
+                item.id] ?? item.id
+            control.run(command, setting: item.value)
           }, secondaryButton: .cancel(Text("取消")))
       }
   }
@@ -582,8 +644,10 @@ struct ControlPanel: View {
         DisclosureGroup("采样与隐私") {
           VStack(alignment: .leading, spacing: 5) {
             Text(
-              "本次运行总采样 \(d.count(r,"frames")) · 不可用 \(d.count(r,"unavailable")) · 采样中断 \(d.count(r,"gaps"))"
+              "微信列表检查 \(d.count(r, "frames")) 次 · 读到列表 \(d.count(r, "ok")) 次 · 长间隔后恢复 \(d.count(r, "gaps")) 次"
             )
+            Text(d.checksHint)
+            Text("这里统计后台检查次数，不代表漏收消息数。ClawBot 私聊单独连接。")
             Text(
               "机器人 \(d.count(r,"robot")) · 敏感内容 \(d.count(r,"sensitive")) · 非文本 \(d.count(r,"placeholder")) · 额外排除 \(d.count(r,"excluded"))"
             )
@@ -592,7 +656,10 @@ struct ControlPanel: View {
               Text("本人私聊最多附带最近 24 小时内的 8 轮问答。可在 ClawBot 发送 /new 更换话题。")
             }
             if d.values["projectLookup"] as? Bool == true {
-              Text("仅在本人明确询问时只读查询 Codex 侧栏可见的活跃项目。也可以直接发送 /codex。")
+              let queries = d.values["projectQueries"] as? Fields ?? [:]
+              Text(
+                "Codex 查询 \(d.count(queries, "queries")) 次 · 追问 \(d.count(queries, "followUps")) 次 · 本机补答 \(d.count(queries, "local")) 次。可发 /codex，五分钟内可追问“第二个呢”。"
+              )
             }
             Text("“Mac 可见”只统计在机器人预览里完整匹配的提醒。截断或连续消息可能无法核对，实际送达以手机为准。关掉此窗口不会停止后台服务。")
           }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8).font(.callout)

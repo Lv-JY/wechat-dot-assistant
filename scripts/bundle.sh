@@ -12,7 +12,7 @@ mkdir -p "$app/Contents/MacOS" "$svc"/{src,scripts,.build,docs}
 install -m 700 "$out/WechatDotPanel" "$app/Contents/MacOS/WechatDotPanel"
 install -m 600 "$out/Panel.icns" "$app/Contents/Resources/Panel.icns"
 install -m 700 "$out"/{wechat-ax,local-qr,codex-projects,dot-activity} "$svc/.build/"
-install -m 600 src/{activity,commands,conversation,events,full-text,home,ilink,main,mcp,network,notices,observer,privacy,projects,schedule,service,store,tunnel}.mjs "$svc/src/"
+install -m 600 src/{activity,commands,conversation,events,full-text,home,ilink,main,mcp,network,notices,observer,personal-text,privacy,project-intent,project-progress,project-replies,projects,schedule,service,store,tunnel}.mjs "$svc/src/"
 install -m 600 scripts/{chat,configure,control,dot-sync,dot-watch,pair,projects,scope,soak,status}.mjs "$svc/scripts/"
 install -m 700 scripts/wxd "$svc/wxd"
 install -m 600 docs/{dot-instructions,dot-sync,dot-all,dot-full,dot-chat,mac}.txt "$svc/docs/"
@@ -26,7 +26,7 @@ field CFBundleDisplayName 微信待办助手
 field CFBundleExecutable WechatDotPanel
 field CFBundleIconFile Panel
 field CFBundleShortVersionString "$(node -p 'require("./package.json").version')"
-field CFBundleVersion 2
+field CFBundleVersion 3
 field CFBundlePackageType APPL
 field LSMinimumSystemVersion 13.5
 field WeChatDotArchitecture "$(lipo -archs "$out/WechatDotPanel")"

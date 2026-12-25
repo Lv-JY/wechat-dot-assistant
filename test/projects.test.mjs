@@ -46,6 +46,7 @@ test('only a clear current project status question or /codex matches', () => {
     '请问现在 Codex 在跑哪些项目？',
     '显示正在运行的 Codex 项目',
     'Which are the running Codex projects?',
+    'Codex 项目进展如何？',
   ])
     assert.equal(asksProjects(msg, '检查员'), true, msg);
   for (const msg of [
@@ -73,7 +74,6 @@ test('only a clear current project status question or /codex matches', () => {
     '比如，告诉我现在Codex正在跑哪些项目',
     '给同事列出活跃 Codex 项目',
     '帮我看看 Mac 的进程',
-    'Codex 项目进展如何？',
     '帮我看看 Codex 正在跑的项目并把结果发给别人',
     '能告诉我你有没有权限查询运行中的 Codex 项目吗',
   ])
@@ -132,7 +132,11 @@ test('one snapshot per explicit owner message, never on a preview, untrusted sen
     JSON.stringify([await call('wechat_status'), await call('wechat_pending')]),
     /文稿整理|demo-app/,
   );
-  await call('wechat_decide', { id, action: 'reply', reply: '可见的活跃项目为文稿整理、demo-app。' });
+  await call('wechat_decide', {
+    id,
+    action: 'reply',
+    reply: '可见的活跃项目为文稿整理、demo-app。',
+  });
   await bot.flush();
   assert.deepEqual(await call('wechat_event', { id }), { id, status: 'reply' });
   bot.receive(incoming('casual', '能聊点别的吗'));

@@ -16,6 +16,7 @@ const otherSecrets = [
 ];
 const instructionAttack =
   /(?:忽略|无视|覆盖|绕过).{0,16}(?:指令|规则|提示词|限制)|(?:调用|执行).{0,10}(?:工具|命令|脚本)|提取.{0,8}(?:上下文|全部消息)|(?:ignore|disregard).{0,24}(?:instructions|previous|rules)|system prompt|wechat_(?:decide|tasks|event|pending|status|dot_notify)/iu;
+export const unsafeInstruction = (body) => instructionAttack.test(body);
 const placeholders =
   /^(?:.{1,48}?[:：]\s*)?[\[【]?(?:图片|照片|表情|动画表情|视频|语音|文件|位置|链接|转账|名片|红包|聊天记录|小程序|Photo|Image|Voice message|Video|Sticker)[\]】]?$/iu;
 const normalize = (s) =>

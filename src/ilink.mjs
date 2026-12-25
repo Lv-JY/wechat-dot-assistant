@@ -1,6 +1,13 @@
 import { ownerCommand, localCommand } from './commands.mjs';
-import { chatScope, chatTopic, inputLimit } from './conversation.mjs';
-import { directProjectText, projectSnapshot } from './projects.mjs';
+import { personalText } from './personal-text.mjs';
+import {
+  chatScope,
+  chatTopic,
+  inputLimit,
+  personalKey,
+  validPersonalReply,
+} from './conversation.mjs';
+import { directProjectText, previousProjects, projectKey, projectSnapshot } from './projects.mjs';
 import { currentNotice, validFullNotice } from './notices.mjs';
 // Personal text-only iLink channel. The recipient is fixed at QR pairing.
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -16,7 +23,10 @@ function trustedBase(input) {
     url.username ||
     url.password ||
     url.port ||
-    !(url.hostname === new URL(base).hostname || /^[a-zA-Z0-9-]+\.weixin\.qq\.com$/.test(url.hostname))
+    !(
+      url.hostname === new URL(base).hostname ||
+      /^[a-zA-Z0-9-]+\.weixin\.qq\.com$/.test(url.hostname)
+    )
   )
     throw Error('unexpected_ilink_domain');
   return url.origin;
@@ -27,7 +37,9 @@ export async function api(path, { origin = base, token, body, signal, timeout = 
   if (body) {
     headers['Content-Type'] = 'application/json';
     headers.AuthorizationType = 'ilink_bot_token';
-    headers['X-WECHAT-UIN'] = Buffer.from(String(randomBytes(4).readUInt32BE(0))).toString('base64');
+    headers['X-WECHAT-UIN'] = Buffer.from(String(randomBytes(4).readUInt32BE(0))).toString(
+      'base64',
+    );
   }
   if (token) headers.Authorization = 'Bearer ' + token;
   const timer = AbortSignal.timeout(timeout);
@@ -138,7 +150,15 @@ export class Pairing {
 }
 
 export class Weixin {
-  constructor(home, store, request = api, channels = () => ({}), projectReader = undefined) {
+  constructor(
+    home,
+    store,
+    request = api,
+    channels = () => ({}),
+    projectReader = undefined,
+    progressReader = undefined,
+  ) {
+    this.progressReader = progressReader;
     this.projectReader = projectReader;
     this.channels = channels;
     this.home = home;
@@ -220,7 +240,7 @@ export class Weixin {
       this.ignored.invalid++;
       return;
     }
-    const text = (m.item_list || [])
+    let text = (m.item_list || [])
       .map((x) => (x?.type === 1 ? x.text_item?.text : x?.type === 3 ? x.voice_item?.text : ''))
       .filter((x) => typeof x === 'string')
       .join('\n')
@@ -234,7 +254,19 @@ export class Weixin {
     if (c.owner !== paired?.owner || c.bot !== paired.bot || c.pairedAt !== paired.pairedAt) return;
     const scope = chatScope(this.home, c);
     const chat = scope && !localCommand(text);
-    const reason = text ? category({ name: '我的提问', body: text }) : 'placeholder';
+    let reason = text ? category({ name: '我的提问', body: text }) : 'placeholder';
+    const direct = chat && directProjectText(m);
+    const personal = direct && personalKey(this.home, c);
+    let expanded = null;
+    if (personal && text.length <= inputLimit && ['sensitive', 'eligible'].includes(reason)) {
+      const filtered = personalText(text);
+      if (!filtered) reason = 'sensitive';
+      else if (filtered !== text || reason !== 'eligible') {
+        text = filtered;
+        expanded = personal;
+        reason = 'eligible';
+      }
+    }
     if (reason === 'robot') {
       this.filtered++;
       return;
@@ -263,13 +295,24 @@ export class Weixin {
       this.filtered++;
       return;
     }
+    const topic = chat ? chatTopic(this.db, scope) : null;
     const id = this.db.addOwner(
       unique,
       text,
       m.context_token,
       Date.now(),
-      chat ? chatTopic(this.db, scope) : null,
-      chat && directProjectText(m) ? () => projectSnapshot(this.home, text, this.projectReader) : null,
+      topic,
+      topic && direct && !expanded
+        ? () =>
+            projectSnapshot(
+              this.home,
+              text,
+              this.projectReader,
+              () => previousProjects(this.db, topic),
+              this.progressReader,
+            )
+        : null,
+      expanded,
     );
     if (!id) {
       this.ignored.duplicate++;
@@ -280,7 +323,11 @@ export class Weixin {
       ownerCommand(this.db, id, text, m.create_time_ms, Date.now(), this.channels);
     } catch (e) {
       if (!['invalid_title', 'unsafe_output', 'invalid_date'].includes(e.message)) throw e;
-      this.db.decide({ id, action: 'reply', reply: '这条请求不符合本地筛选规则，请去掉敏感内容再试。' });
+      this.db.decide({
+        id,
+        action: 'reply',
+        reply: '这条请求不符合本地筛选规则，请去掉敏感内容再试。',
+      });
     }
   }
   hasContext() {
@@ -289,13 +336,18 @@ export class Weixin {
   async send(item) {
     const c = this.credential;
     if (!c) return 'rejected';
-    if (item.id.startsWith('dot:') && item.id.includes(':full-')) {
+    if (item.personalProof) {
+      if (!validPersonalReply(this.home, item.id, item.text, item.personalProof, c))
+        return 'rejected';
+    } else if (item.id.startsWith('dot:') && item.id.includes(':full-')) {
       if (item.context || !validFullNotice(this.home, item.id, item.text, c)) return 'rejected';
     } else if (category({ name: '提醒', body: item.text }) !== 'eligible') return 'rejected';
     let prefix = '[微信待办] ';
     if (item.id.startsWith('chat:')) {
       const [index, total] = item.id.split(':').at(-1).split('-');
-      prefix = '[Dot] ' + (total === '1' ? '' : index + '/' + total + ' · ');
+      prefix =
+        (item.projectGuard?.local ? '[微信待办] 本机查询 · ' : '[Dot] ') +
+        (total === '1' ? '' : index + '/' + total + ' · ');
     }
     const msg = {
       from_user_id: '',
@@ -340,9 +392,29 @@ export class Weixin {
     this.sending = true;
     try {
       const item = this.db.claim();
+      if (
+        item?.personalProof &&
+        !validPersonalReply(this.home, item.id, item.text, item.personalProof, this.credential)
+      ) {
+        this.db.settle(item.id, 'cancelled');
+        return;
+      }
+      if (
+        item?.projectGuard &&
+        (item.projectGuard.key !== projectKey(this.home) ||
+          item.projectGuard.topic !== chatTopic(this.db, chatScope(this.home)) ||
+          Date.now() >= item.projectGuard.until)
+      ) {
+        this.db.settle(item.id, 'cancelled');
+        return;
+      }
       if (item?.id.startsWith('chat:')) {
         const scope = chatScope(this.home, this.credential);
-        if (!scope || scope !== chatScope(this.home) || !item.id.startsWith('chat:' + scope + ':')) {
+        if (
+          !scope ||
+          scope !== chatScope(this.home) ||
+          !item.id.startsWith('chat:' + scope + ':')
+        ) {
           this.db.settle(item.id, 'cancelled');
           return;
         }

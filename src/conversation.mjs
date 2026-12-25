@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { category } from './privacy.mjs';
+import { personalText } from './personal-text.mjs';
 
 const day = 86400000;
 export const inputLimit = 6000,
@@ -22,6 +23,37 @@ export function chatScope(home, c = home.read('ilink')) {
   const opt = home.read('conversation');
   if (!opt?.key || !opt.nonce || opt.key !== pairing(home, c)) return null;
   return home.digest(opt.key + ':' + opt.nonce).slice(0, 24);
+}
+export function configurePersonal(home, enabled) {
+  const scope = chatScope(home);
+  if (!scope) {
+    if (enabled) throw Error('enable_chat_first');
+    return;
+  }
+  if (Boolean(personalKey(home)) === enabled) return;
+  const { key, nonce: chatNonce } = home.read('conversation');
+  home.save('conversation', { key, nonce: chatNonce, ...(enabled ? { personal: nonce() } : {}) });
+}
+export function personalKey(home, c = home.read('ilink')) {
+  const pref = home.read('conversation');
+  if (!pref?.personal || !/^[a-f0-9]{32}$/u.test(pref.personal)) return null;
+  return chatScope(home, c) ? pref.personal : null;
+}
+function personalProof(home, key, id, text) {
+  return home.digest(JSON.stringify(['personal-chat', key, id, text]));
+}
+export function validPersonalReply(home, id, text, proof, c) {
+  const key = personalKey(home, c);
+  return Boolean(
+    key &&
+      key === personalKey(home) &&
+      typeof text === 'string' &&
+      text &&
+      text.length <= 1300 &&
+      /^chat:[a-f0-9]{24}:ev_[a-f0-9]{32}:\d+-\d+$/u.test(id) &&
+      id.startsWith('chat:' + chatScope(home, c) + ':') &&
+      proof === personalProof(home, key, id, text),
+  );
 }
 export function chatTopic(db, scope) {
   return scope ? scope + '.' + (db.get('chat-topic') || 'first') : null;
@@ -71,9 +103,21 @@ export function conversationFor(db, id, now = Date.now()) {
       continue;
     const previous = db.home.unpack('evt:' + ev.id, ev.data);
     if (previous.projects) continue;
+    if (previous.personal && previous.personal !== personalKey(db.home)) continue;
     const user = previous.request;
-    const assistant = replies.map((r) => db.home.unpack('out:' + r.id, r.body).text).join('');
-    if (![user, assistant].every((body) => category({ name: '本人私聊', body }) === 'eligible'))
+    const parts = replies.map((r) => ({ id: r.id, ...db.home.unpack('out:' + r.id, r.body) }));
+    if (
+      parts.some(
+        (p) => p.personalProof && !validPersonalReply(db.home, p.id, p.text, p.personalProof),
+      )
+    )
+      continue;
+    const assistant = parts.map((p) => p.text).join('');
+    if (!previous.personal && category({ name: '本人私聊', body: user }) !== 'eligible') continue;
+    if (
+      !parts.every((p) => p.personalProof) &&
+      category({ name: '本人私聊', body: assistant }) !== 'eligible'
+    )
       continue;
     remaining -= user.length + assistant.length;
     if (remaining < 0) break;
@@ -106,24 +150,34 @@ export function splitReply(text) {
   return chunks;
 }
 
-export function queueChatReply(db, id, topic, reply, context, now) {
+export function queueChatReply(db, id, topic, reply, context, now, projectGuard) {
   const scope = chatScope(db.home);
   if (!scope || !topic.startsWith(scope + '.')) throw Error('chat_disabled');
-  if (
-    typeof reply !== 'string' ||
-    reply.length > replyLimit ||
-    category({ name: '本人私聊', body: reply }) !== 'eligible'
-  )
-    throw Error('unsafe_output');
-  const parts = splitReply(reply.trim());
+  if (typeof reply !== 'string' || reply.length > replyLimit) throw Error('unsafe_output');
+  const key = personalKey(db.home);
+  const cleaned = key
+    ? personalText(reply)
+    : category({ name: '本人私聊', body: reply }) === 'eligible'
+      ? reply.trim()
+      : '';
+  if (!cleaned || cleaned.length > replyLimit) throw Error('unsafe_output');
+  const parts = splitReply(cleaned);
+  const expanded =
+    key &&
+    (reply.trim() !== cleaned ||
+      category({ name: '本人私聊', body: cleaned }) !== 'eligible' ||
+      parts.some((body) => category({ name: '本人私聊', body }) !== 'eligible'));
   for (const [i, text] of parts.entries()) {
+    const item = 'chat:' + scope + ':' + id + ':' + (i + 1) + '-' + parts.length;
     db.queue(
-      'chat:' + scope + ':' + id + ':' + (i + 1) + '-' + parts.length,
+      item,
       text,
       now,
       now,
       null,
       context,
+      projectGuard,
+      expanded ? personalProof(db.home, key, item, text) : undefined,
     );
   }
 }
