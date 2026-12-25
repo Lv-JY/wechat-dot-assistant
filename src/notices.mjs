@@ -1,16 +1,14 @@
+import { binding, noticeScope, noticeMode, relayKey } from './channel.mjs';
+export { noticeScope, noticeMode } from './channel.mjs';
 import { randomBytes } from 'node:crypto';
 import { category } from './privacy.mjs';
 import { replyLimit, splitReply } from './conversation.mjs';
 import { filterFullText, fullLimit } from './full-text.mjs';
+import { logRelay, matchRelayCopy, noticeTime } from './relay.mjs';
 
 const kinds = { reminder: '提醒', progress: '进展', result: '结果' };
 const personal = { ...kinds, reply: '回复', question: '追问', attention: '提示' };
 export const privateAlert = 'ChatGPT 私聊有新消息，请回到 ChatGPT 查看。';
-const binding = (home, c) =>
-  c?.owner && c.bot && Number.isSafeInteger(c.pairedAt)
-    ? home.digest(JSON.stringify(['dot-sync', c.owner, c.bot, c.pairedAt]))
-    : null;
-
 // Local, per-pairing opt-in. A new activation invalidates old, unsent messages.
 export function configureNotices(home, enabled) {
   if (![false, true, 'all', 'full'].includes(enabled)) throw Error('invalid_notice_mode');
@@ -25,16 +23,6 @@ export function configureNotices(home, enabled) {
       ? home.read('dot-sync').nonce
       : randomBytes(16).toString('hex');
   home.save('dot-sync', enabled ? { key, nonce, mode } : { off: true });
-}
-export function noticeScope(home, credential = home.read('ilink')) {
-  const cfg = home.read('dot-sync');
-  if (!cfg?.key || !cfg.nonce || cfg.key !== binding(home, credential)) return null;
-  return 'dot:' + home.digest(cfg.key + ':' + cfg.nonce).slice(0, 24) + ':';
-}
-export function noticeMode(home) {
-  if (!noticeScope(home)) return 'off';
-  const mode = home.read('dot-sync').mode;
-  return ['all', 'full'].includes(mode) ? mode : 'updates';
 }
 export function noticeKinds(home) {
   return Object.keys(['all', 'full'].includes(noticeMode(home)) ? personal : kinds);
@@ -86,7 +74,8 @@ export function currentNotice(home, id, c) {
 }
 // Only the filtered owner-only path below can authorize a non-preview payload.
 // Bind each chunk to its exact text, pairing, notice, optional watch and part.
-const proof = (home, id, text) => home.digest(JSON.stringify(['full-notice', id, text])).slice(0, 32);
+const proof = (home, id, text) =>
+  home.digest(JSON.stringify(['full-notice', id, text])).slice(0, 32);
 export function validFullNotice(home, id, text, c) {
   if (
     typeof id !== 'string' ||
@@ -99,7 +88,8 @@ export function validFullNotice(home, id, text, c) {
   )
     return false;
   return (
-    currentNotice(home, id, c) && proof(home, id.slice(0, id.lastIndexOf(':')), text) === id.slice(-32)
+    currentNotice(home, id, c) &&
+    proof(home, id.slice(0, id.lastIndexOf(':')), text) === id.slice(-32)
   );
 }
 // This path never accepts arbitrary text, a recipient or an MCP argument.
@@ -109,12 +99,20 @@ export function queueActivity(db, key, now) {
   const id = opt.scope + randomBytes(16).toString('hex') + ':watch-' + key + ':private';
   db.queue(id, 'Dot 提示 · ' + opt.alias + '有新消息，请回 ChatGPT 查看。', now, now);
 }
-export function queueActivityText(db, key, summary, now) {
+export function queueActivityText(db, key, summary, now, identity) {
   const opt = watchConfig(db.home);
   if (!opt?.text || opt.key !== key) throw Error('watch_disabled');
   return enqueueNotice(
     db,
-    { kind: 'reply', summary, noticeKey: 'local-' + randomBytes(16).toString('hex') },
+    {
+      kind: 'reply',
+      summary,
+      noticeKey:
+        'local-' +
+        (identity
+          ? db.home.digest(JSON.stringify([key, identity])).slice(0, 32)
+          : randomBytes(16).toString('hex')),
+    },
     now,
     key,
   );
@@ -152,6 +150,7 @@ function enqueueNotice(db, { kind, summary, noticeKey }, now, watchKey) {
   if (!scope) throw Error('sync_disabled');
   const mode = noticeMode(home);
   const full = mode === 'full';
+  const relay = full && relayKey(home);
   const all = mode === 'all' || full;
   if (
     !Object.hasOwn(all ? personal : kinds, kind) ||
@@ -166,7 +165,7 @@ function enqueueNotice(db, { kind, summary, noticeKey }, now, watchKey) {
   )
     throw Error('unsafe_output');
   const reason = full ? 'eligible' : category({ name: '主动通知', body: summary });
-  if (full && /^\s*(?:\[微信待办\]|【微信待办】|\[Dot\]|微信待办\s)/iu.test(summary))
+  if (full && !relay && /^\s*(?:\[微信待办\]|【微信待办】|\[Dot\]|微信待办\s)/iu.test(summary))
     throw Error('unsafe_output');
   if (
     !full &&
@@ -177,7 +176,9 @@ function enqueueNotice(db, { kind, summary, noticeKey }, now, watchKey) {
   )
     throw Error('unsafe_output');
   const shield = full
-    ? /^(?:ChatGPT 私聊有新消息[，,]\s*)?请回(?:到)?\s*ChatGPT\s*查看[。.!！]?$/iu.test(summary.trim())
+    ? /^(?:ChatGPT 私聊有新消息[，,]\s*)?请回(?:到)?\s*ChatGPT\s*查看[。.!！]?$/iu.test(
+        summary.trim(),
+      )
     : all && (kind === 'attention' || reason !== 'eligible' || requiresPrivateView(summary));
   if (!shield && reason !== 'eligible') throw Error('unsafe_output');
   const filtered = full && !shield ? filterFullText(summary) : null;
@@ -187,6 +188,7 @@ function enqueueNotice(db, { kind, summary, noticeKey }, now, watchKey) {
   const label = personal[shield ? 'attention' : kind];
   const chunks = all ? splitReply(clean) : [clean];
   const prefix = scope + home.digest('key:' + noticeKey).slice(0, 32) + ':';
+  const origin = watchKey ? 'watch' : 'notify';
   const fingerprint = home
     .digest('summary:' + clean.normalize('NFKC').replace(/[\s\p{Cf}]/gu, ''))
     .slice(0, 32);
@@ -199,17 +201,25 @@ function enqueueNotice(db, { kind, summary, noticeKey }, now, watchKey) {
         scope + '*:' + fingerprint,
         all ? now : now - 600000,
       ) ??
-      (filtered &&
-        db.one(
-          "SELECT status FROM outgoing WHERE id GLOB ? AND created>=? AND status IN ('queued','sending','submitted','accepted','uncertain') AND (instr(id, ':watch-') > 0) = ? ORDER BY created DESC LIMIT 1",
-          scope + '*:' + fingerprint + ':*:full-*',
-          now - 120000,
-          watchKey ? 0 : 1,
-        ));
+      (relay && filtered
+        ? matchRelayCopy(db, relay, prefix, origin, fingerprint, now)
+        : filtered &&
+          db.one(
+            "SELECT status FROM outgoing WHERE id GLOB ? AND created>=? AND status IN ('queued','sending','submitted','accepted','uncertain') AND (instr(id, ':watch-') > 0) = ? ORDER BY created DESC LIMIT 1",
+            scope + '*:' + fingerprint + ':*:full-*',
+            now - 120000,
+            watchKey ? 0 : 1,
+          ));
     const needPing = !db.lastContext(c.pairedAt, now);
     if (prior)
-      return { duplicate: true, status: prior.status, needsPing: prior.status === 'queued' && needPing };
+      return {
+        duplicate: true,
+        status: prior.status,
+        needsPing: prior.status === 'queued' && needPing,
+      };
+    const when = relay ? noticeTime(db, scope, now) : now;
     if (
+      !relay &&
       db.one(
         'SELECT count(DISTINCT substr(id,1,?)) n FROM outgoing WHERE id GLOB ? AND created>?',
         scope.length + 32,
@@ -218,6 +228,7 @@ function enqueueNotice(db, { kind, summary, noticeKey }, now, watchKey) {
       ).n >= 10
     )
       throw Error('rate_limited');
+    if (relay) logRelay(db, relay, prefix, origin, now, filtered ? fingerprint : null);
     for (const [i, chunk] of chunks.entries()) {
       const part = chunks.length === 1 ? '' : i + 1 + '/' + chunks.length;
       const id = prefix + fingerprint + (shield ? ':private' : part ? ':' + part : '');
@@ -231,14 +242,15 @@ function enqueueNotice(db, { kind, summary, noticeKey }, now, watchKey) {
           '-' +
           chunks.length +
           (watchKey ? ':watch-' + watchKey : '');
-        db.queue(base + ':full-' + proof(home, base, text), text, now, now);
+        db.queue(base + ':full-' + proof(home, base, text), text, when, now);
       } else {
-        db.queue(id, text, now, now);
+        db.queue(id, text, when, now);
       }
     }
     return {
       duplicate: false,
       status: 'queued',
+      ...(when > now ? { scheduledAt: new Date(when).toISOString() } : {}),
       needsPing: needPing,
       ...(all ? { protected: shield, parts: chunks.length } : {}),
       ...(filtered ? { redacted: filtered.redacted } : {}),

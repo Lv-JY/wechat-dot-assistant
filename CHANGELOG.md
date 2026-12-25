@@ -2,10 +2,12 @@
 
 ## 尚未发布 · Unreleased
 
+- 新增可回退的[双向私聊](docs/private-relay.md)。配对本人消息先入队，项目资料按需附加。支持长文分段、主动更新后的追问、逐条补发核对和双向投递统计。
 - 本人私聊支持自然询问 Codex 项目和五分钟内的连续追问。可分别授权读取近期助手更新和锁屏时的带时间记录。已有 Dot 优先回复，超时按同一次查询补答。
 - 新增可选的本人私聊扩展，保留普通链接、金额和实验数字。预览和待办筛选不变。
 - 面板按原因显示列表未读取次数，分开统计机器人私聊、项目查询和本机补答。
 
+- Added a reversible owner relay for text and voice transcripts, recent Dot context, ordered long replies, one-to-one fallback matching and separate delivery counters.
 - Added natural project questions, five-minute follow-ups and separate opt-ins for recent assistant updates and timestamped records while locked. The original Dot replies first, with one local timeout response when needed.
 - Added an owner-only option for ordinary URLs, amounts and measurements. Preview and task filters are unchanged.
 - Separated sidebar polling reasons from private chat, project query and local fallback counters.

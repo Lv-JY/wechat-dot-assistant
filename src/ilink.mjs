@@ -1,5 +1,6 @@
 import { ownerCommand, localCommand } from './commands.mjs';
 import { personalText } from './personal-text.mjs';
+import { relayKey } from './channel.mjs';
 import {
   chatScope,
   chatTopic,
@@ -199,11 +200,17 @@ export class Weixin {
         this.lastPoll = new Date().toISOString();
         if (Number.isFinite(data.longpolling_timeout_ms))
           timeout = Math.min(90000, Math.max(15000, data.longpolling_timeout_ms + 10000));
-        this.db.tx(() => {
-          for (const m of data.msgs || []) this.receive(m);
+        const afterCommit = this.db.tx(() => {
+          const actions = [];
+          for (const m of data.msgs || []) {
+            const fn = this.receive(m, true);
+            if (typeof fn === 'function') actions.push(fn);
+          }
           if (typeof data.get_updates_buf === 'string' && data.get_updates_buf.length)
             this.db.set(key, data.get_updates_buf);
+          return actions;
         });
+        for (const fn of afterCommit) fn();
         pause = 1000;
         this.state = 'online';
         await sleep(500, undefined, { signal });
@@ -215,7 +222,7 @@ export class Weixin {
       }
     }
   }
-  receive(m) {
+  receive(m, defer = false) {
     const c = this.credential;
     if (
       !c ||
@@ -253,6 +260,55 @@ export class Weixin {
     const paired = this.home.read('ilink');
     if (c.owner !== paired?.owner || c.bot !== paired.bot || c.pairedAt !== paired.pairedAt) return;
     const scope = chatScope(this.home, c);
+    const relay = scope && relayKey(this.home);
+    if (relay) {
+      const direct = directProjectText(m);
+      // A voice transcript or the caption of a file must not execute a local
+      // slash command. Only reserve the commands deliberately typed here.
+      if (!direct || !localCommand(text)) {
+        const topic = chatTopic(this.db, scope);
+        const id = this.db.addRelay(unique, m, relay, topic);
+        if (!id) {
+          this.ignored.duplicate++;
+          return;
+        }
+        this.received++;
+        const enrich = () => {
+          if (relay !== relayKey(this.home) || topic !== chatTopic(this.db, chatScope(this.home)))
+            return;
+          if (direct) {
+            try {
+              this.db.attachProjects(id, relay, topic, (request) =>
+                projectSnapshot(
+                  this.home,
+                  request,
+                  this.projectReader,
+                  () => previousProjects(this.db, topic, Date.now(), id),
+                  this.progressReader,
+                ),
+              );
+            } catch {
+              this.enrichmentErrors = (this.enrichmentErrors || 0) + 1;
+            }
+          }
+          if (
+            !this.db.projectReplies.waiting.has(id) &&
+            (this.db.get('sub')?.expires || 0) <= Date.now()
+          ) {
+            const now = Date.now();
+            this.db.queue(
+              'offline:' + id,
+              '已收到，当前订阅不可用。消息在本机最多保留一天，订阅恢复后再交给 Dot。',
+              now,
+              now,
+            );
+          }
+        };
+        if (defer) return enrich;
+        enrich();
+        return;
+      }
+    }
     const chat = scope && !localCommand(text);
     let reason = text ? category({ name: '我的提问', body: text }) : 'placeholder';
     const direct = chat && directProjectText(m);
@@ -333,9 +389,16 @@ export class Weixin {
   hasContext() {
     return !!this.credential && !!this.db?.lastContext(this.credential.pairedAt);
   }
+  currentRelay(item) {
+    return (
+      !item.relayGuard ||
+      (item.relayGuard.key === relayKey(this.home) &&
+        item.relayGuard.topic === chatTopic(this.db, chatScope(this.home)))
+    );
+  }
   async send(item) {
     const c = this.credential;
-    if (!c) return 'rejected';
+    if (!c || !this.currentRelay(item)) return 'rejected';
     if (item.personalProof) {
       if (!validPersonalReply(this.home, item.id, item.text, item.personalProof, c))
         return 'rejected';
@@ -392,6 +455,10 @@ export class Weixin {
     this.sending = true;
     try {
       const item = this.db.claim();
+      if (item && !this.currentRelay(item)) {
+        this.db.settle(item.id, 'cancelled');
+        return;
+      }
       if (
         item?.personalProof &&
         !validPersonalReply(this.home, item.id, item.text, item.personalProof, this.credential)

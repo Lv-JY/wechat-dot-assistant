@@ -88,8 +88,85 @@ test('natural status questions are routed without a magic phrase', () => {
   assert.equal(projectIntent('Codex 任务有什么新进展').name, undefined);
   assert.equal(projectIntent('查一下 Codex 的 山海 项目进展').name, '山海');
 });
+
+test('questions about results, counts and running projects do not turn into folder labels', () => {
+  for (const [question, intent] of [
+    ['你帮我看一下 Codex 跑完了吗', 'progress'],
+    ['Codex 跑得怎么样了？', 'progress'],
+    ['Codex 这几个项目分别做到哪一步了？', 'progress'],
+    ['你可以告诉我 Codex 已经有哪些结果了吗', 'progress'],
+    ['请列出 Codex 正在运行的所有项目', 'list'],
+    ['有几个 Codex 项目在跑', 'count'],
+  ])
+    assert.deepEqual(projectIntent(question, '', true), { intent }, question);
+  for (const q of [
+    'Codex 给我的最新答复是什么',
+    'Codex 最新一条回复',
+    '看一下我的 Codex 最近都干了啥',
+  ]) {
+    assert.deepEqual(projectIntent(q, '', true), { intent: 'progress', recent: true }, q);
+  }
+});
+
+test('a name and an ordinal share the same bounded progress questions', () => {
+  for (const [tail, intent] of [
+    ['现在跑到哪里了？', 'progress'],
+    ['卡在哪一步了？', 'progress'],
+    ['进展到哪一步了？', 'progress'],
+    ['现在的状态吗', 'list'],
+    ['还在运行吗', 'list'],
+    ['跑出结果了吗？', 'progress'],
+    ['完成得怎么样了', 'progress'],
+    ['有什么结果', 'progress'],
+    ['有结果没', 'progress'],
+    ['最后给我的结论是什么', 'progress'],
+  ]) {
+    const direct = '帮我看一下 Codex 里的山海项目' + tail;
+    assert.deepEqual(projectIntent(direct), { name: '山海', literal: '山海项目', intent }, direct);
+    const reversed = '看看山海项目在 Codex 里' + tail;
+    assert.deepEqual(
+      projectIntent(reversed),
+      { name: '山海', literal: '山海项目', intent },
+      reversed,
+    );
+    const ordinal = '那第三个项目' + tail;
+    assert.deepEqual(
+      projectIntent(ordinal, '', true),
+      { intent, follow: true, ordinal: 3 },
+      ordinal,
+    );
+    assert.equal(projectIntent(ordinal), null);
+  }
+});
+
+test('a named follow-up uses the previously shown name and does not read unrelated statements', async (t) => {
+  const { ask, read, answer, show, scans } = fixture(t);
+  await answer(ask().id);
+  show({ ...data, names: ['新项目', '文稿整理', '山海'] });
+  const next = ask('那山海项目卡在哪一步了？');
+  const record = await read(next.id);
+  assert.equal(record.codexProjects.intent, 'progress');
+  assert.deepEqual(record.codexProjects.active, ['山海']);
+  await answer(next.id, '山海还在运行。');
+  const unrelated = await read(ask('新项目有结果没').id);
+  assert.equal(unrelated.codexProjects, undefined);
+  assert.equal(scans(), 2);
+});
 test('advice, quoted requests, negations and mixed commands cannot request data even during a project exchange', () => {
   for (const q of [
+    '完成',
+    '结束了',
+    '做完了',
+    '第二个结束了',
+    'Codex 项目如何运行？',
+    '告诉我 Codex 任务是如何运行的',
+    '一般情况下 Codex 的进度如何',
+    '我该如何知道 Codex 的结果？',
+    '你能不看 Codex 任务进度吗？',
+    'Codex 产品最近有什么更新',
+    'Codex 里的山海项目有结果就通知我',
+    '帮我把第三个项目跑完',
+    '第二个项目卡住就重启',
     'Codex 怎么用',
     '我该怎么查 Codex 的进度？',
     '不要问 Codex 进度',
@@ -360,4 +437,39 @@ test('late tool reads have a bounded grace period and local answers are clearly 
   assert.equal(db.observeEcho(sent[0]), true);
   assert.equal(db.projectReplies.counts.local, 1);
   assert.equal(db.projectReplies.counts.dot, 0);
+});
+
+test('combined questions allow only bounded status and progress predicates about the same project', () => {
+  for (const tail of [
+    '告诉我能不能核实它现在还在运行',
+    '顺便确认一下实时状态',
+    '请注明记录时间',
+    '能否核实它还在跑吗',
+    '目前有什么进展',
+  ]) {
+    const q = '请查一下 Codex 里山海项目的进度，' + tail;
+    assert.deepEqual(
+      projectIntent(q),
+      { name: '山海', literal: '山海项目', intent: 'progress' },
+      q,
+    );
+  }
+  assert.deepEqual(projectIntent('第二个还在跑吗，结果出来了吗？', '', true), {
+    intent: 'progress',
+    ordinal: 2,
+    follow: true,
+  });
+  for (const tail of [
+    '告诉我别人的进度',
+    '再看下其他项目',
+    '然后启动它',
+    '发给其他人',
+    '你能核对一下机密文件吗',
+    '不要查询进度',
+    '顺便重启它',
+    '再查一下白鹭项目的结果',
+  ]) {
+    const q = '看看 Codex 里的山海项目进展，' + tail;
+    assert.equal(projectIntent(q, '', true), null, q);
+  }
 });

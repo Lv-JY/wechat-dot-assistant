@@ -1,4 +1,6 @@
-import { chatScope, chatTopic } from './conversation.mjs';
+import { chatScope, chatTopic, queueChatReply } from './conversation.mjs';
+import { relayKey } from './channel.mjs';
+import { logRelay } from './relay.mjs';
 import { projectKey, projectTTL, projectSummary } from './projects.mjs';
 
 // An owner asking for status should get the same facts even if the event delivery
@@ -20,6 +22,7 @@ export class ProjectReplies {
       withUpdates: 0,
       recorded: 0,
       corrected: 0,
+      supplemented: 0,
       dot: 0,
       opened: 0,
     };
@@ -68,13 +71,25 @@ export class ProjectReplies {
         this.waiting.delete(id);
         continue;
       }
-      const projects = this.db.home.unpack('evt:' + id, event.data).projects;
+      const { projects, relay, context } = this.db.home.unpack('evt:' + id, event.data);
       if (!projects) {
         this.waiting.delete(id);
         continue;
       }
       if (
+        relay &&
+        relay === relayKey(this.db.home) &&
+        event.chat === topic &&
+        key === projects.key &&
+        now - at >= projectTTL
+      ) {
+        // Expire the attachment without consuming an undelivered owner message.
+        this.waiting.delete(id);
+        continue;
+      }
+      if (
         !key ||
+        (relay && relay !== relayKey(this.db.home)) ||
         key !== projects.key ||
         event.chat !== topic ||
         now < at ||
@@ -95,6 +110,31 @@ export class ProjectReplies {
         Math.max(scheduled, openedAt ? openedAt + 60000 : 0),
       );
       if (!offline && now < deadline) continue;
+      if (relay) {
+        // A slow project response must not close the conversation. Send at
+        // most one labelled local reading, keeping the original event open.
+        const aid = 'ev_' + this.db.home.digest('relay-local:' + id).slice(0, 32);
+        const prefix = 'chat:' + scope + ':' + aid + ':';
+        this.db.tx(() => {
+          if (this.db.one('SELECT ref FROM relay_log WHERE ref=?', prefix)) return;
+          const guard = { key, topic, until: at + projectTTL, local: true };
+          const prefixText = offline ? 'Dot 暂时离线。' : '仍在等待 Dot 回复。';
+          queueChatReply(
+            this.db,
+            aid,
+            topic,
+            prefixText + '\n' + projectSummary(projects.report),
+            context,
+            now,
+            guard,
+            relay,
+          );
+          logRelay(this.db, relay, prefix, 'support', now, this.db.home.digest('support:' + id));
+          this.counts.local++;
+        });
+        this.waiting.delete(id);
+        continue;
+      }
       const result = this.db.decide(
         { id, action: 'reply', reply: projectSummary(projects.report) },
         now,

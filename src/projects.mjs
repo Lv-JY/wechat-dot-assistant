@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { category } from './privacy.mjs';
 import { chatScope, personalKey } from './conversation.mjs';
+import { relayKey } from './channel.mjs';
 import { randomBytes } from 'node:crypto';
 import { projectIntent } from './project-intent.mjs';
 import { progressAccount, progressSafe, readProjectProgress } from './project-progress.mjs';
@@ -109,22 +110,35 @@ function mentioned(report) {
 
 // An ordinal always refers to the list on the previous successful exchange,
 // never to the current order of the sidebar. Only the current pairing can use it.
-export function previousProjects(db, topic, now = Date.now()) {
+export function previousProjects(db, topic, now = Date.now(), before = null) {
   const scope = chatScope(db.home);
   const key = projectKey(db.home);
   if (!scope || !key || !topic?.startsWith(scope + '.')) return null;
   const last = db.one(
-    "SELECT id,t,data,decision FROM events WHERE kind='owner' AND chat=? AND t>? ORDER BY rowid DESC LIMIT 1",
+    "SELECT id,t,data,decision FROM events WHERE kind='owner' AND chat=? AND t>? AND (? IS NULL OR rowid<(SELECT rowid FROM events WHERE id=?)) ORDER BY rowid DESC LIMIT 1",
     topic,
     now - projectTTL,
+    before,
+    before,
   );
-  if (!last || last.t > now || last.decision !== 'reply') return null;
-  const prior = db.home.unpack('evt:' + last.id, last.data).projects;
+  if (!last || last.t > now || (last.decision && last.decision !== 'reply')) return null;
+  const data = db.home.unpack('evt:' + last.id, last.data);
+  if (data.relay && data.relay !== relayKey(db.home)) return null;
+  const prior = data.projects;
   if (!prior || prior.key !== key || (prior.report?.state !== 'visible' && !prior.reference))
     return null;
+  const assist =
+    !last.decision && data.relay
+      ? db.one(
+          "SELECT ref FROM relay_log WHERE scope=? AND kind='support' AND signature=?",
+          data.relay,
+          db.home.digest('support:' + last.id),
+        )
+      : null;
+  if (!last.decision && !assist) return null;
   const sent = db.all(
     'SELECT status,seen FROM outgoing WHERE id GLOB ?',
-    'chat:' + scope + ':' + last.id + ':*',
+    assist ? assist.ref + '*' : 'chat:' + scope + ':' + last.id + ':*',
   );
   if (!sent.length || sent.some((r) => !r.seen && !['accepted', 'submitted'].includes(r.status)))
     return null;

@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { relayState } from './relay.mjs';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { spawn } from 'node:child_process';
@@ -76,6 +77,7 @@ export class Service {
   createBot() {
     return new Weixin(this.home, this.db, undefined, () => ({
       reader: this.config.enabled ? this.obs.metrics.lastState : 'counts_only',
+      relay: relayState(this.db),
       projectQueries: this.db.projectReplies.counts,
       tunnel: this.tunnel.state,
       delivery: this.events.last,
@@ -105,6 +107,7 @@ export class Service {
       dotSync: noticeState(this.db),
       activity: this.activity.status(),
       chat: chatState(this.db),
+      relay: relayState(this.db),
       personalChat: Boolean(personalKey(this.home)),
       projectLookup: Boolean(projectKey(this.home)),
       projectProgress: progressEnabled(this.home),
@@ -114,6 +117,7 @@ export class Service {
         state: this.bot.state,
         received: this.bot.received,
         filtered: this.bot.filtered,
+        enrichmentErrors: this.bot.enrichmentErrors || 0,
         ignored: this.bot.ignored,
         polls: this.bot.polls,
         hasContext: this.bot.hasContext(),

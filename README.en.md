@@ -89,12 +89,13 @@ Private conversation mode can include up to eight completed turns from the last 
 
 These options require a source build and are off by default. The published v1.1.0 downloads remain unchanged.
 
+- **[Two-way private chat](docs/private-relay.md)** forwards owner text and WeChat voice transcripts to your existing Dot. Replies and new Dot notifications return to your paired ClawBot in ordered segments. Attachments are described by type only. Enable 本人私聊扩展 and 完整私聊同步 first, then 双向私聊. Turn off the last switch to return to the original behavior without losing your tasks or subscription.
 - **Extended owner chat** accepts ordinary URLs, amounts, years and experiment metrics in direct text questions and replies. The Mac attempts to mask credentials. Preview and task filters remain unchanged.
 - **Project lookup** understands natural questions such as “Which are the running Codex projects?” After the answer, ask “第二个呢？” within five minutes of the first query. The ordinal follows the original list even if the sidebar moves.
 - **Progress and results** adds `/codex progress` for current progress and `/codex latest` for the most recent project. Your existing Dot receives filtered excerpts from relevant local Codex assistant updates within the past seven days. If several tasks share a directory, its latest answer may belong to a different task.
 - **Locked-screen lookup** is a separate opt-in. If the Mac is awake but the desktop is locked or the sidebar hidden, the bridge can report timestamped records. It cannot verify live status until the sidebar is available. Sleep and shutdown suspend processing.
 
-Your existing Dot gets the first chance to reply. `[Dot]` marks a Dot reply. If the subscription is offline or times out, the Mac can send one answer using the same observation, labeled 本机查询. The bridge never accepts desktop commands. See [setup](docs/setup.md) and [data boundaries](SECURITY.md).
+Your existing Dot gets the first chance to reply. `[Dot]` marks a Dot reply. If the subscription is offline or times out, the Mac can send one answer using the same observation, labeled 本机查询. In two-way mode, the Dot can still answer after a local reading. The bridge never accepts desktop commands. See [setup](docs/setup.md) and [data boundaries](SECURITY.md).
 
 Sidebar checks and bot messages are counted separately. A lock pauses preview reads. The reader establishes a new baseline on unlock and does not backfill history.
 

@@ -89,6 +89,40 @@ try {
         status.mcp?.contextReads || 0,
       );
     if (status.personalChat) console.log('本人私聊扩展已开启 · 保留普通数字、金额和链接');
+    if (status.relay?.enabled) {
+      const r = status.relay;
+      console.log(
+        '双向私聊近 24 小时 · 收到',
+        r.received,
+        '· 已投递',
+        r.delivered,
+        '· Dot 已读取',
+        r.opened,
+        '· 已处理',
+        r.answered,
+      );
+      console.log(
+        '待投递',
+        r.waiting,
+        '· 待读取',
+        r.awaitingRead,
+        '· 待回复',
+        r.awaitingReply,
+        '· 已暂停',
+        r.stopped,
+      );
+      console.log(
+        '微信已提交',
+        r.submitted,
+        '段 · 待发送',
+        r.sending,
+        '段 · 待核实',
+        r.unconfirmed,
+        '段 · 两路去重',
+        r.matchedCopies,
+        '条',
+      );
+    }
     if (status.projectLookup) {
       const q = status.projectQueries ?? {};
       if (status.projectBackground) console.log('锁屏查询已启用 · 仅有历史记录', q.recorded || 0);

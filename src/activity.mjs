@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { queueActivity, queueActivityText, watchConfig } from './notices.mjs';
 import { fullLimit } from './full-text.mjs';
+import { relayKey } from './channel.mjs';
 
 const states = new Set([
   'screen_locked',
@@ -64,7 +65,8 @@ export function scanActivity(alias, request = null) {
 }
 
 function anchored(frame, entry) {
-  if (!entry.id || frame?.session !== entry.session || !frame.incoming.includes(entry.id)) return false;
+  if (!entry.id || frame?.session !== entry.session || !frame.incoming.includes(entry.id))
+    return false;
   const anchor = frame.ids.indexOf(entry.anchor);
   return anchor >= 0 && frame.ids.indexOf(entry.id) > anchor;
 }
@@ -120,7 +122,8 @@ export class DotActivity {
     }
   }
   requestFor(opt, now) {
-    if (!opt.text || opt.key !== this.key || now < this.last || now - this.last >= 13500) return null;
+    if (!opt.text || opt.key !== this.key || now < this.last || now - this.last >= 13500)
+      return null;
     this.matchCalls(opt, now);
     const item = this.pending.find((e) => now - e.at >= 16000 && anchored(this.prev, e));
     if (!item) return null;
@@ -204,7 +207,11 @@ export class DotActivity {
     );
     const calls = new Map(rows.map((r) => [r.id.split(':')[2], r.created]));
     this.used = new Set([...this.used].filter((id) => calls.has(id)));
-    this.pending = this.pending.filter(({ at }) => {
+    const compareBodies = opt.text && !!relayKey(this.db.home);
+    this.pending = this.pending.filter(({ at, id }) => {
+      // Timestamps alone cannot identify which of two adjacent replies was
+      // delivered. A bound incoming row can be checked against the actual copy.
+      if (compareBodies && id) return true;
       const match = [...calls].find(([id, t]) => !this.used.has(id) && t >= at - 45000 && t <= now);
       if (!match) return true;
       this.used.add(match[0]);
@@ -233,7 +240,10 @@ export class DotActivity {
           entry.stableAt = now;
         } else if (now - entry.stableAt >= 3500 && now - entry.at >= 24000) {
           try {
-            const result = queueActivityText(this.db, opt.key, reply.body, now);
+            const result = queueActivityText(this.db, opt.key, reply.body, now, [
+              entry.session,
+              entry.id,
+            ]);
             if (result.duplicate) this.metrics.covered++;
             else {
               this.metrics.alerts++;
@@ -249,7 +259,10 @@ export class DotActivity {
     // An unread badge never authorizes reading a message. A closed window,
     // missing row or unstable stream can only produce a content-free alert.
     const generic = (e) => !opt.text || !e.id || now - e.at >= 60000;
-    if (this.pending.some((e) => generic(e) && now - e.at >= 24000) && now - this.lastAlert >= 30000) {
+    if (
+      this.pending.some((e) => generic(e) && now - e.at >= 24000) &&
+      now - this.lastAlert >= 30000
+    ) {
       queueActivity(this.db, this.key, now);
       this.metrics.alerts++;
       this.lastAlert = now;

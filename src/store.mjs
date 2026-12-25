@@ -14,6 +14,8 @@ import { groundedReply, projectKey, projectTTL } from './projects.mjs';
 import { ProjectReplies } from './project-replies.mjs';
 import { personalText } from './personal-text.mjs';
 import { validFullNotice } from './notices.mjs';
+import { relayKey } from './channel.mjs';
+import { initRelay, logRelay, pruneRelay, relayEnvelope } from './relay.mjs';
 
 const hour = 3600000,
   day = 24 * hour;
@@ -61,6 +63,7 @@ export class Store {
     if (!columns.includes('seen')) this.db.exec('ALTER TABLE outgoing ADD COLUMN seen INTEGER');
     // A crash after transmission has ambiguous delivery. Do not repeat it.
     this.db.exec("UPDATE outgoing SET status='uncertain' WHERE status='sending'");
+    initRelay(this);
     this.projectReplies = new ProjectReplies(this);
     this.projectReplies.restore();
   }
@@ -173,6 +176,64 @@ export class Store {
       snapshot,
     );
   }
+  addRelay(unique, m, key, topic, now = Date.now()) {
+    if (
+      !unique ||
+      !m.context_token ||
+      !key ||
+      key !== relayKey(this.home) ||
+      topic !== chatTopic(this, chatScope(this.home))
+    )
+      return null;
+    const { request, format } = relayEnvelope(m);
+    return this.tx(() => {
+      const id = this.makeEvent(
+        'owner',
+        unique,
+        {
+          request,
+          context: m.context_token,
+          personal: personalKey(this.home),
+          relay: key,
+          format,
+        },
+        now,
+        topic,
+      );
+      if (id) logRelay(this, key, id, 'owner', now);
+      return id;
+    });
+  }
+  // Enrichment is optional and runs after the message and cursor are durable.
+  // A crash or reader failure leaves a normal Dot conversation, never a hole.
+  attachProjects(id, key, topic, snapshot) {
+    if (!key || key !== relayKey(this.home) || topic !== chatTopic(this, chatScope(this.home)))
+      return;
+    const e = this.one(
+      'SELECT t,data FROM events WHERE id=? AND chat=? AND decision IS NULL AND delivered IS NULL',
+      id,
+      topic,
+    );
+    if (!e || Date.now() - e.t >= projectTTL) return;
+    const data = this.home.unpack('evt:' + id, e.data);
+    if (data.relay !== key || data.projects || data.format?.replyOnly || data.format?.redacted)
+      return;
+    const projects = snapshot(data.request);
+    if (
+      !projects ||
+      !projects.key ||
+      projects.key !== projectKey(this.home) ||
+      key !== relayKey(this.home)
+    )
+      return;
+    const r = this.run(
+      'UPDATE events SET data=? WHERE id=? AND chat=? AND decision IS NULL AND delivered IS NULL',
+      this.home.pack('evt:' + id, { ...data, projects }),
+      id,
+      topic,
+    );
+    if (r.changes) this.projectReplies.track(id, e.t, projects.report);
+  }
   lastContext(pairedAt, now = Date.now()) {
     if (!Number.isSafeInteger(pairedAt)) return null;
     const row = this.one(
@@ -189,7 +250,15 @@ export class Store {
       const scope = chatScope(this.home);
       if (!scope || !event.chat.startsWith(scope + '.')) throw Error('chat_disabled');
     }
-    const { context, projects, personal, ...payload } = this.home.unpack('evt:' + id, event.data);
+    const { context, projects, personal, relay, ...payload } = this.home.unpack(
+      'evt:' + id,
+      event.data,
+    );
+    if (relay) {
+      if (relay !== relayKey(this.home) || event.chat !== chatTopic(this, chatScope(this.home)))
+        return { id, kind: event.kind, status: 'cancelled' };
+      payload.channel = 'private_relay';
+    }
     if (projects && event.chat !== chatTopic(this, chatScope(this.home)))
       return { id, kind: event.kind, status: 'cancelled' };
     if (personal && personal !== personalKey(this.home))
@@ -208,7 +277,14 @@ export class Store {
       ...payload,
     };
   }
-  queue(id, text, when, now, task = null, context = null, projectGuard, personalProof) {
+  queue(id, text, when, now, task = null, context = null, projectGuard, personalProof, relayGuard) {
+    if (
+      relayGuard &&
+      (relayGuard.key !== relayKey(this.home) ||
+        relayGuard.topic !== chatTopic(this, chatScope(this.home)) ||
+        !personalProof)
+    )
+      throw Error('chat_disabled');
     if (personalProof) {
       if (task || !validPersonalReply(this.home, id, text, personalProof))
         throw Error('unsafe_output');
@@ -221,7 +297,7 @@ export class Store {
       task,
       when,
       now,
-      this.home.pack('out:' + id, { text, context, projectGuard, personalProof }),
+      this.home.pack('out:' + id, { text, context, projectGuard, personalProof, relayGuard }),
       'queued',
     );
   }
@@ -233,7 +309,7 @@ export class Store {
   }
   list(id, now = Date.now()) {
     const ev = this.read(id, now);
-    if (ev.kind !== 'owner' || ev.status !== 'pending' || ev.codexProjects)
+    if (ev.kind !== 'owner' || ev.status !== 'pending' || ev.codexProjects || ev.format?.replyOnly)
       throw Error('owner_request_required');
     return this.all(
       `SELECT t.id,t.title,t.due,o.at AS remind_at FROM tasks t
@@ -260,7 +336,8 @@ export class Store {
       const original = owner
         ? this.home.unpack('evt:' + id, this.one('SELECT data FROM events WHERE id=?', id).data)
         : null;
-      if (original?.projects && action !== 'reply') throw Error('reply_required');
+      if ((original?.projects || ev.format?.replyOnly) && action !== 'reply')
+        throw Error('reply_required');
       const context = original?.context ?? null;
       if (action === 'task') {
         const title = input.title?.trim();
@@ -344,10 +421,16 @@ export class Store {
             report && report.state !== 'expired'
               ? { key: original.projects.key, topic, until: Date.parse(ev.observedAt) + projectTTL }
               : undefined;
-          const answer = groundedReply(report, input.reply, Boolean(personalKey(this.home)));
+          const relay = original?.relay;
+          const grounded = groundedReply(report, input.reply, Boolean(personalKey(this.home)));
+          const answer = relay && source === 'dot' ? input.reply : grounded;
           if (guard) guard.local = source === 'local' || answer !== input.reply;
-          queueChatReply(this, id, topic, answer, context, now, guard);
+          const extra = relay && source === 'dot' && grounded !== answer ? grounded : undefined;
+          queueChatReply(this, id, topic, answer, context, now, guard, relay, extra);
+          if (relay)
+            logRelay(this, relay, 'chat:' + chatScope(this.home) + ':' + id + ':', 'answer', now);
           if (report && source === 'dot') {
+            if (extra) this.projectReplies.counts.supplemented++;
             if (answer !== input.reply) this.projectReplies.counts.corrected++;
             else this.projectReplies.counts.dot++;
           }
@@ -376,6 +459,8 @@ export class Store {
     return this.one(
       `SELECT e.id,e.kind,e.t,e.attempt FROM events e
        WHERE e.t>? AND e.next<=? AND e.delivered IS NULL AND e.decision IS NULL
+       AND NOT EXISTS (SELECT 1 FROM relay_log r WHERE r.ref=e.id AND r.kind='owner'
+         AND (r.scope<>? OR e.chat IS NOT ?))
        AND (e.chat IS NULL OR NOT EXISTS (
          SELECT 1 FROM events p WHERE p.chat=e.chat AND p.rowid<e.rowid
            AND coalesce(p.delivered,p.t)>? AND (p.decision IS NULL OR
@@ -386,6 +471,8 @@ export class Store {
        ORDER BY e.kind,e.t,e.rowid LIMIT 1`,
       now - day,
       now,
+      relayKey(this.home) || '',
+      chatTopic(this, chatScope(this.home)),
       now - 90000,
     );
   }
@@ -450,6 +537,7 @@ export class Store {
   }
   prune(now = Date.now()) {
     const scope = chatScope(this.home);
+    pruneRelay(this, now, chatTopic(this, scope));
     this.run(
       "UPDATE events SET decision='cancelled',next=NULL WHERE chat IS NOT NULL AND chat NOT GLOB ? AND decision IS NULL",
       scope ? scope + '.*' : '',

@@ -64,13 +64,18 @@ enum Capture {
       ] as Fields,
       "out": ["queued": 1], "activeTasks": 1, "pending": 0, "analyzed": 12, "macVisible": 4,
       "chat": ["enabled": true, "replies": 2, "pending": 0] as Fields,
-      "dotSync": ["enabled": true, "total": 1, "queued": 0] as Fields, "projectLookup": false,
+      "dotSync": ["enabled": true, "mode": "full", "total": 1, "queued": 0] as Fields,
+      "personalChat": true, "projectLookup": true, "projectProgress": true,
+      "relay": [
+        "enabled": true, "received": 2, "opened": 2, "answered": 2,
+        "submitted": 3, "unconfirmed": 0, "matchedCopies": 1,
+      ] as Fields,
     ])
     try capturePanel(
       ControlPanel(control: control), width: 612, height: 642,
       file: output.appendingPathComponent("panel.png"))
     try capturePanel(
-      FeatureSettings(control: control), width: 552, height: 696,
+      FeatureSettings(control: control), width: 552, height: 762,
       file: output.appendingPathComponent("settings.png"))
   }
 }

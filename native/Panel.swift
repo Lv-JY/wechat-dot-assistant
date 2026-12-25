@@ -32,6 +32,16 @@ struct Snapshot {
     }
   }
   var chat: Fields { values["chat"] as? Fields ?? [:] }
+  var relay: Fields { values["relay"] as? Fields ?? [:] }
+  var relaying: Bool { relay["enabled"] as? Bool == true }
+  var relayHint: String {
+    if count(relay, "stopped") > 0 { return "部分私聊未送到订阅，请在 Dot 中补查" }
+    if count(relay, "waiting") > 0 { return "有私聊待投递" }
+    if count(relay, "awaitingRead") > 0 { return "订阅已接收，等 Dot 读取" }
+    if count(relay, "awaitingReply") > 0 { return "Dot 已读取，等待答复" }
+    if count(relay, "sending") > 0 { return "正在向微信提交" }
+    return "没有待处理的私聊"
+  }
   var previews: Fields { values["previews"] as? Fields ?? [:] }
   var waiting: Int { count(previews, "waiting") }
   var blocked: Int { count(previews, "stopped") }
@@ -107,6 +117,10 @@ struct Snapshot {
   }
   var title: String {
     if !active { return "服务已停止" }
+    if relaying && canReply && subscribed {
+      if count(relay, "stopped") > 0 { return "有私聊未能投递" }
+      return "双向私聊已连接"
+    }
     if locked { return "锁屏期间暂停采集" }
     if !reading { return "暂时读不到会话栏" }
     if mode == "counts_only" { return "正在做本机计数测试" }
@@ -118,6 +132,12 @@ struct Snapshot {
   }
   var text: String {
     if !active { return "启动后以当前会话列表为基准，不补读聊天历史。" }
+    if relaying && canReply && subscribed {
+      let sidebar =
+        !reading
+        ? readerHint + "，普通预览可能遗漏。" : mode == "counts_only" ? "普通预览仅在本机计数。" : "好友和群聊预览仅筛待办。"
+      return relayHint + "。" + sidebar
+    }
     if locked {
       return (canReply && subscribed ? "ClawBot 私聊仍已连接。" : "") + "解锁后恢复读取，锁屏期间的会话预览可能遗漏。"
     }
@@ -213,7 +233,8 @@ private struct Tile: View {
       guard data.active,
         (action == "scope" && ["counts-only", "all-filtered"].contains(value))
           || (action == "dot-sync" && ["all", "full"].contains(value))
-          || (action == "chat" && ["personal-on", "personal-off"].contains(value))
+          || (action == "chat"
+            && ["personal-on", "personal-off", "relay-on", "relay-off"].contains(value))
           || (action == "projects"
             && ["progress-on", "progress-off", "background-on", "background-off"].contains(value))
           || (action == "dot-watch" && ["on", "off"].contains(value) && data.privateSync)
@@ -337,6 +358,7 @@ private struct Feature: Identifiable {
   let available: Bool
   var action: String { enabled ? "关闭" : "开启" }
   var value: String {
+    if id == "relay" { return enabled ? "relay-off" : "relay-on" }
     if id == "personal" { return enabled ? "personal-off" : "personal-on" }
     if id == "background" { return enabled ? "background-off" : "background-on" }
     if id == "progress" { return enabled ? "progress-off" : "progress-on" }
@@ -346,6 +368,11 @@ private struct Feature: Identifiable {
     return enabled ? "off" : "on"
   }
   var confirmation: String {
+    if id == "relay" {
+      return enabled
+        ? "恢复原来的私聊处理方式。尚未处理的新通道问答将停止转发。原订阅、同步设置和待办保留。"
+        : "你发给本人的 ClawBot 的文字和微信语音转写会交给原来的 Dot。普通私聊不筛选话题，尽量遮盖凭据。原文可能留在云端和微信中。附件只说明类型。好友和群聊继续按原规则筛待办，不代替你批准操作。"
+    }
     if id == "personal" && !enabled {
       return
         "你给 ClawBot 直接发送的个人文字和 Dot 答复可包含金额、公开链接、邮件与实验数据。相关内容会交给私人 Dot，可能留在微信及对话上下文中。程序尽量隐藏凭据，仍可能漏判。只对本人私聊有效。"
@@ -386,6 +413,13 @@ struct FeatureSettings: View {
     let chat = d.chat["enabled"] as? Bool == true
     let paired = d.online || chat || d.notices["enabled"] as? Bool == true
     return [
+      Feature(
+        id: "relay", icon: "arrow.left.arrow.right", title: "双向私聊",
+        detail: d.relaying
+          ? "本人发来的文字和语音转写优先交给 Dot，好友和群聊仅筛待办。管理命令在本机处理。"
+          : "需先开启本人私聊扩展和完整私聊同步。关闭可恢复原来的私聊处理方式。",
+        enabled: d.relaying,
+        available: chat && d.values["personalChat"] as? Bool == true && d.fullSync),
       Feature(
         id: "chat", icon: "bubble.left.and.bubble.right", title: "本人连续对话",
         detail: "新提问可附带近一天同话题的 8 轮微信问答。开启后将连续对话说明发给 Dot。",
@@ -436,7 +470,7 @@ struct FeatureSettings: View {
       ScrollView {
         VStack(spacing: 0) {
           ForEach(features) { f in
-            if f.id != "chat" { Divider() }
+            if f.id != "relay" { Divider() }
             HStack(alignment: .center, spacing: 14) {
               Image(systemName: f.icon).font(.system(size: 18))
                 .foregroundStyle(f.enabled ? green : .secondary)
@@ -479,7 +513,7 @@ struct FeatureSettings: View {
             let command =
               [
                 "all": "dot-sync", "full": "dot-sync", "progress": "projects",
-                "background": "projects", "personal": "chat",
+                "background": "projects", "personal": "chat", "relay": "chat",
               ][
                 item.id] ?? item.id
             control.run(command, setting: item.value)
@@ -568,14 +602,31 @@ struct ControlPanel: View {
             }
             if unconfirmed > 0 { Text("待核实 \(unconfirmed)").foregroundStyle(amber) }
           }.font(.system(size: 12)).foregroundStyle(.secondary)
-          if d.chat["enabled"] as? Bool == true {
+          if d.relaying {
+            VStack(alignment: .leading, spacing: 6) {
+              HStack {
+                Text("微信 → Dot").fontWeight(.medium)
+                Spacer()
+                Text(
+                  "收到 \(d.count(d.relay,"received")) 条 · 已读取 \(d.count(d.relay,"opened")) 条 · 已处理 \(d.count(d.relay,"answered")) 条"
+                )
+              }
+              HStack {
+                Text("Dot → 微信").fontWeight(.medium)
+                Spacer()
+                Text(
+                  "已提交 \(d.count(d.relay,"submitted")) 段 · 待核实 \(d.count(d.relay,"unconfirmed")) 段 · 去重 \(d.count(d.relay,"matchedCopies")) 条"
+                )
+              }
+            }.font(.system(size: 12)).foregroundStyle(.secondary)
+          } else if d.chat["enabled"] as? Bool == true {
             HStack {
               Text("本人连续对话").fontWeight(.medium)
               Spacer()
               Text("近一天已答 \(d.count(d.chat,"replies")) 条 · 待处理 \(d.count(d.chat,"pending")) 条")
             }.font(.system(size: 12)).foregroundStyle(.secondary)
           }
-          if d.notices["enabled"] as? Bool == true {
+          if d.notices["enabled"] as? Bool == true && !d.relaying {
             HStack {
               Text(d.fullSync ? "Dot 完整私聊同步" : d.privateSync ? "Dot 本人私聊同步" : "Dot 主动通知")
                 .fontWeight(
@@ -590,7 +641,7 @@ struct ControlPanel: View {
           }
           if d.watching {
             HStack {
-              Text(d.activity["text"] as? Bool == true ? "Dot 正文补发" : "Dot 备用提醒").fontWeight(
+              Text(d.activity["text"] as? Bool == true ? "备用正文补发" : "Dot 备用提醒").fontWeight(
                 .medium)
               Spacer()
               Text("\(d.watchHint) · 已补充 \(d.count(d.activity,"alerts")) 条")
@@ -648,6 +699,12 @@ struct ControlPanel: View {
             )
             Text(d.checksHint)
             Text("这里统计后台检查次数，不代表漏收消息数。ClawBot 私聊单独连接。")
+            if d.relaying {
+              Text("双向私聊统计开启后最近 24 小时。Dot 已读取表示取过问题，微信已提交不代表手机已收到。长消息按段计算。")
+              Text(
+                "待投递 \(d.count(d.relay,"waiting")) 条 · 等待读取 \(d.count(d.relay,"awaitingRead")) 条 · 等待回复 \(d.count(d.relay,"awaitingReply")) 条 · 暂停投递 \(d.count(d.relay,"stopped")) 条"
+              )
+            }
             Text(
               "机器人 \(d.count(r,"robot")) · 敏感内容 \(d.count(r,"sensitive")) · 非文本 \(d.count(r,"placeholder")) · 额外排除 \(d.count(r,"excluded"))"
             )

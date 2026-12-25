@@ -1,6 +1,9 @@
+import { pairing, chatScope, personalKey, relayKey } from './channel.mjs';
+export { chatScope, personalKey } from './channel.mjs';
 import { randomBytes } from 'node:crypto';
 import { category } from './privacy.mjs';
 import { personalText } from './personal-text.mjs';
+import { filterFullText, fullLimit } from './full-text.mjs';
 
 const day = 86400000;
 export const inputLimit = 6000,
@@ -8,21 +11,11 @@ export const inputLimit = 6000,
 const maxTurns = 8,
   budget = 12000;
 const nonce = () => randomBytes(16).toString('hex');
-const pairing = (home, c) =>
-  c?.owner && c.bot && Number.isSafeInteger(c.pairedAt)
-    ? home.digest(JSON.stringify(['conversation', c.owner, c.bot, c.pairedAt]))
-    : null;
-
 export function configureChat(home, enabled) {
   const key = pairing(home, home.read('ilink'));
   if (enabled && !key) throw Error('owner_not_paired');
   if (enabled && chatScope(home)) return;
   home.save('conversation', enabled ? { key, nonce: nonce() } : { off: true });
-}
-export function chatScope(home, c = home.read('ilink')) {
-  const opt = home.read('conversation');
-  if (!opt?.key || !opt.nonce || opt.key !== pairing(home, c)) return null;
-  return home.digest(opt.key + ':' + opt.nonce).slice(0, 24);
 }
 export function configurePersonal(home, enabled) {
   const scope = chatScope(home);
@@ -33,11 +26,6 @@ export function configurePersonal(home, enabled) {
   if (Boolean(personalKey(home)) === enabled) return;
   const { key, nonce: chatNonce } = home.read('conversation');
   home.save('conversation', { key, nonce: chatNonce, ...(enabled ? { personal: nonce() } : {}) });
-}
-export function personalKey(home, c = home.read('ilink')) {
-  const pref = home.read('conversation');
-  if (!pref?.personal || !/^[a-f0-9]{32}$/u.test(pref.personal)) return null;
-  return chatScope(home, c) ? pref.personal : null;
 }
 function personalProof(home, key, id, text) {
   return home.digest(JSON.stringify(['personal-chat', key, id, text]));
@@ -102,7 +90,8 @@ export function conversationFor(db, id, now = Date.now()) {
     )
       continue;
     const previous = db.home.unpack('evt:' + ev.id, ev.data);
-    if (previous.projects) continue;
+    if (previous.projects || previous.format?.replyOnly) continue;
+    if (previous.relay && previous.relay !== relayKey(db.home)) continue;
     if (previous.personal && previous.personal !== personalKey(db.home)) continue;
     const user = previous.request;
     const parts = replies.map((r) => ({ id: r.id, ...db.home.unpack('out:' + r.id, r.body) }));
@@ -150,21 +139,29 @@ export function splitReply(text) {
   return chunks;
 }
 
-export function queueChatReply(db, id, topic, reply, context, now, projectGuard) {
+export function queueChatReply(db, id, topic, reply, context, now, projectGuard, relay, extra) {
   const scope = chatScope(db.home);
   if (!scope || !topic.startsWith(scope + '.')) throw Error('chat_disabled');
-  if (typeof reply !== 'string' || reply.length > replyLimit) throw Error('unsafe_output');
+  if (relay && (relay !== relayKey(db.home) || topic !== chatTopic(db, scope)))
+    throw Error('chat_disabled');
+  const limit = relay ? fullLimit : replyLimit;
+  if (typeof reply !== 'string' || reply.length > limit) throw Error('unsafe_output');
   const key = personalKey(db.home);
-  const cleaned = key
-    ? personalText(reply)
-    : category({ name: '本人私聊', body: reply }) === 'eligible'
-      ? reply.trim()
-      : '';
-  if (!cleaned || cleaned.length > replyLimit) throw Error('unsafe_output');
-  const parts = splitReply(cleaned);
+  const cleaned = relay
+    ? filterFullText(reply).text
+    : key
+      ? personalText(reply)
+      : category({ name: '本人私聊', body: reply }) === 'eligible'
+        ? reply.trim()
+        : '';
+  if (!cleaned || cleaned.length > limit) throw Error('unsafe_output');
+  const parts = splitReply(
+    extra && relay ? cleaned + '\n\n【本机核实】\n' + filterFullText(extra).text : cleaned,
+  );
   const expanded =
     key &&
-    (reply.trim() !== cleaned ||
+    (relay ||
+      reply.trim() !== cleaned ||
       category({ name: '本人私聊', body: cleaned }) !== 'eligible' ||
       parts.some((body) => category({ name: '本人私聊', body }) !== 'eligible'));
   for (const [i, text] of parts.entries()) {
@@ -178,6 +175,7 @@ export function queueChatReply(db, id, topic, reply, context, now, projectGuard)
       context,
       projectGuard,
       expanded ? personalProof(db.home, key, item, text) : undefined,
+      relay ? { key: relay, topic } : undefined,
     );
   }
 }
