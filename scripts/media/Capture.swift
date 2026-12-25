@@ -77,5 +77,21 @@ enum Capture {
     try capturePanel(
       FeatureSettings(control: control), width: 552, height: 762,
       file: output.appendingPathComponent("settings.png"))
+    control.data.values["reader"] = ["lastState": "ok", "ok": 84] as Fields
+    control.data.values["activity"] = ["enabled": true, "state": "permission_required"] as Fields
+    let example = PermissionChecks(route: .selectedApps, wechat: .allowed, chatGPT: .missing)
+    try capturePanel(
+      PermissionGuide(control: control, checks: example), width: 554, height: 594,
+      file: output.appendingPathComponent("permissions.png"))
+    if CommandLine.arguments.contains("--check-layouts") {
+      try capturePanel(
+        ControlPanel(control: control), width: 570, height: 620,
+        file: output.appendingPathComponent("missing.png"))
+      control.data.values["reader"] = ["lastState": "permission_required"] as Fields
+      let legacy = PermissionChecks(route: .accessibility, wechat: .missing, chatGPT: .missing)
+      try capturePanel(
+        PermissionGuide(control: control, checks: legacy), width: 554, height: 594,
+        file: output.appendingPathComponent("classic.png"))
+    }
   }
 }

@@ -57,7 +57,7 @@ test('relative links resolve and public media are actual GIFs and PNGs', () => {
     assert.equal(gif.at(-1), 0x3b);
     assert.ok(gif.length < 2000000);
   }
-  for (const panel of ['panel', 'settings']) {
+  for (const panel of ['panel', 'settings', 'permissions']) {
     const png = readFileSync(file('docs/media/' + panel + '.png'));
     assert.equal(png.toString('hex', 0, 8), '89504e470d0a1a0a');
     assert.ok(png.readUInt32BE(16) > 1000 && png.readUInt32BE(20) > 1000);

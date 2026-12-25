@@ -26,7 +26,7 @@ export function ownerCommand(db, id, text, created, now = Date.now(), channels =
         no_window: '请打开 Mac 微信主窗口',
         screen_locked: 'Mac 已锁屏',
         wechat_offline: '请登录 Mac 微信',
-        permission_required: '请核实辅助功能权限',
+        permission_required: '请在 Mac「权限引导」里核对微信权限',
       }[state.reader] || '请检查 Mac 微信列表';
     const cloud = !active
       ? 'Dot 未订阅'

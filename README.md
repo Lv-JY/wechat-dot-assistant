@@ -39,7 +39,9 @@ curl -fsSL --retry 3 https://raw.githubusercontent.com/Lv-JY/wechat-dot-assistan
 
 ## 第一次使用
 
-1. **本机试读**。登录 Mac 微信并显示会话列表，打开「微信待办助手」，点「启动服务」。如需辅助功能权限，在「系统设置 → 隐私与安全性 → 辅助功能」核对启动应用。首帧只建立基准。给自己的文件传输助手发一条 `WXD-TEST-A`，观察「测试标记」是否增加。
+**只在 ClawBot 聊天和接收 Dot 主动推送，可跳过窗口授权。** 主分支源码版的「权限引导」可一键打开系统设置，分别核对微信和 ChatGPT。已发布的 v1.1.0 需按[系统设置步骤](docs/setup.md#系统权限引导)手动操作。
+
+1. **本机试读**。登录 Mac 微信并显示会话列表，打开「微信待办助手」，点「启动服务」。需要权限时，点「权限引导 → 打开系统设置」。macOS 27.3 起可只选微信。使用指定 Dot 备用读取或 Codex 窗口查询时，再按需选 ChatGPT。首帧只建立基准。给自己的文件传输助手发一条 `WXD-TEST-A`，观察「测试标记」是否增加。
 2. **配对微信**。点「配对微信」，在本机网页显示二维码，用自己的微信扫码。在 ClawBot 私聊发 `/ping`。如果微信提示会替换已有绑定，请先取消，避免两个程序同时收取同一个账号的消息。
 3. **连接已有的 Dot**。先确认账号可用自定义 MCP、私人隧道和 [MCP Events](https://developers.openai.com/plugins/build/mcp-events)。用 `brew install openai/tools/tunnel-client` 安装官方客户端。按[隧道说明](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)创建私人专用隧道和仅有 Tunnels Use 权限的运行密钥。在「更多操作 → 配置或更换隧道密钥」保存，重启服务。
 4. **确认订阅**。在 [ChatGPT 插件](https://chatgpt.com/plugins) 添加自定义 MCP 服务器，命名为「微信待办助手」，选择本人专用隧道并连接。用面板复制[订阅说明](docs/dot-instructions.txt)，发给自己的 Dot，核对并确认。等面板显示「订阅有效」，再用「插入一条模拟事件」验证。该样本应被跳过。
@@ -101,7 +103,7 @@ wxd="$HOME/Applications/微信待办助手.app/Contents/Resources/service/wxd"
 
 ## 面板预览
 
-以下两张截图由真实 SwiftUI 面板和模拟状态生成，未使用个人桌面或聊天截图。
+下图展示主分支的真实界面，所有数据均为模拟。另可查看[系统权限引导截图](docs/media/permissions.png)。
 
 | 运行状态 | 功能设置 |
 | --- | --- |

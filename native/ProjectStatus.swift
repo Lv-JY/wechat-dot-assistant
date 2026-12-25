@@ -64,8 +64,8 @@ private func inspect() {
     session["CGSSessionScreenIsLocked"] as? Bool != true,
     session["kCGSessionOnConsoleKey"] as? Bool != false
   else { emit("screen_locked") }
-  guard AXIsProcessTrusted() else { emit("permission_required") }
-  let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex")
+  guard AppAccess.allowed(.chatGPT) else { emit("permission_required") }
+  let apps = NSRunningApplication.runningApplications(withBundleIdentifier: AccessTarget.chatGPT.rawValue)
   guard !apps.isEmpty else { emit("no_app") }
   guard apps.count == 1, let app = apps.first else { emit("unavailable") }
   let ax = AXUIElementCreateApplication(app.processIdentifier)
@@ -134,4 +134,7 @@ private func inspect() {
   emit("visible", names, partial: partial)
 }
 
-inspect()
+@main
+enum ProjectStatusMain {
+  static func main() { inspect() }
+}

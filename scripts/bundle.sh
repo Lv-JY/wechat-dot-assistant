@@ -26,11 +26,11 @@ field CFBundleDisplayName 微信待办助手
 field CFBundleExecutable WechatDotPanel
 field CFBundleIconFile Panel
 field CFBundleShortVersionString "$(node -p 'require("./package.json").version')"
-field CFBundleVersion 4
+field CFBundleVersion 5
 field CFBundlePackageType APPL
 field LSMinimumSystemVersion 13.5
 field WeChatDotArchitecture "$(lipo -archs "$out/WechatDotPanel")"
-field NSAccessibilityUsageDescription '只读微信可见会话预览。可分别开启活跃项目查询、指定 Dot 的新消息标记或该私聊新回复的正文补发。'
+field NSAccessibilityUsageDescription '只读微信会话预览和可选的 ChatGPT 界面。请只选所需的 App。ClawBot 私聊无需此权限。'
 if [[ -n "$runtime" ]]; then
   mkdir -p "$app/Contents/Helpers" "$app/Contents/Resources/Node"
   install -m 700 "$runtime/bin/node" "$app/Contents/Helpers/node"

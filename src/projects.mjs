@@ -157,7 +157,7 @@ export function previousProjects(db, topic, now = Date.now(), before = null) {
 
 const reasons = {
   screen_locked: 'Mac 已锁屏，解锁后再问我就可以。',
-  permission_required: '请在 Mac 的辅助功能设置中核对微信待办助手的读取权限。',
+  permission_required: '请在 Mac「微信待办助手 → 权限引导」中核对 ChatGPT 的辅助功能权限。',
   no_window: '请在 Mac 打开 Codex 窗口，再问我一次。',
   no_app: '请在 Mac 打开 Codex，再问我一次。',
   no_sidebar: '请在 Mac 切换到 Codex 模式并显示项目侧栏。',

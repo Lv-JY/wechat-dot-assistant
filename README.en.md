@@ -35,11 +35,13 @@ The [main branch installer](install.sh) tries to resume interrupted ZIP download
 
 For manual installation, download the [Apple silicon ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/wechat-dot-assistant-1.1.0-macos-arm64.zip) or [Intel ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/wechat-dot-assistant-1.1.0-macos-x64.zip), check it against [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/SHA256SUMS), extract it and double-click `Install.command`.
 
-> The app uses an ad hoc signature. Apple has not notarized it. If macOS blocks it, verify the source or follow the [source build instructions](CONTRIBUTING.md). Before upgrading, stop the service and quit the old panel. Start the service again after installation. Pairing and preferences live outside the app. Upgrading keeps existing consent settings.
+> The app uses an ad hoc signature. Apple has not notarized it. If macOS blocks it, verify the source or follow the [source build instructions](CONTRIBUTING.md). Before upgrading, stop the service and quit the old panel. Start the service again after installation. Pairing and preferences live outside the app. Upgrading preserves preferences. macOS may ask you to review app access again.
 
 ## Connect your account
 
-1. **Test the local reader.** Sign in to WeChat for Mac and show the chat list. Launch 微信待办助手 and select 启动服务 (Start service). If prompted, review the launching app in System Settings → Privacy & Security → Accessibility. The first sample establishes a baseline. Send `WXD-TEST-A` from your phone to your own File Transfer chat and check whether 测试标记 (test markers) increases.
+**ClawBot chat and tool-based Dot notifications work without window access.** The main branch adds 权限引导 (Permission guide) to the panel. The published v1.1.0 app requires manual setup. On [macOS 27.3 or later](https://support.apple.com/149699), open System Settings → Privacy & Security → System & App Protection Override, then use + → Recent Requests → 微信待办助手 → Choose Apps. Select WeChat for conversation previews. Add ChatGPT only for the optional Dot window fallback or Codex sidebar checks. Keep system protection enabled. [See the guide screenshot](docs/media/permissions.png).
+
+1. **Test the local reader.** Sign in to WeChat for Mac and show the chat list. Launch 微信待办助手 and select 启动服务 (Start service). Use 权限引导 → 打开系统设置 to review access. Earlier systems may show a single Accessibility control for the launching app. If you are uncomfortable with that scope, skip it. The first sample establishes a baseline. Send `WXD-TEST-A` from your phone to your own File Transfer chat and check whether 测试标记 (test markers) increases.
 2. **Pair WeChat.** Select 配对微信 (Pair WeChat). Scan the QR code on the local page with your own account, then send `/ping` in your ClawBot chat. Cancel if WeChat warns that pairing would replace another integration. Two clients should never compete for the same inbox.
 3. **Connect your Dot.** Check that your account supports custom MCP servers, private tunnels and [MCP Events](https://developers.openai.com/plugins/build/mcp-events). Install the official client with `brew install openai/tools/tunnel-client`. Follow the [official tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) to create a dedicated personal tunnel and a key limited to Tunnels Use. Enter these under 更多操作 → 配置或更换隧道密钥 (More → Configure tunnel) on your Mac. Restart the service.
 4. **Subscribe.** In [ChatGPT Plugins](https://chatgpt.com/plugins), add a custom MCP server named 微信待办助手 and select your dedicated tunnel. The local service requires a per-run authorization header from the tunnel client. Only for this private setup, choose no additional user authentication. Connect the plugin. Select 复制 Dot 订阅说明 to copy the [subscription prompt](docs/dot-instructions.txt), send it to your Dot and review any confirmation. When the panel shows 订阅有效 (active subscription), try 更多操作 → 插入一条模拟事件. Dot should skip the sample without creating a task.
@@ -101,7 +103,7 @@ Sidebar checks and bot messages are counted separately. A lock pauses preview re
 
 ## Control panel
 
-These screenshots render the actual SwiftUI views with simulated state. Neither image contains a personal desktop or chat history.
+The screenshots show the main branch with simulated data. See also the [permission guide](docs/media/permissions.png).
 
 | Service status | Feature settings |
 | --- | --- |

@@ -240,8 +240,8 @@ private func run() {
     session["CGSSessionScreenIsLocked"] as? Bool != true,
     session["kCGSessionOnConsoleKey"] as? Bool != false
   else { emit("screen_locked") }
-  guard AXIsProcessTrusted() else { emit("permission_required") }
-  let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex")
+  guard AppAccess.allowed(.chatGPT) else { emit("permission_required") }
+  let apps = NSRunningApplication.runningApplications(withBundleIdentifier: AccessTarget.chatGPT.rawValue)
   guard apps.count == 1, let app = apps.first else { emit("unavailable") }
   let root = AXUIElementCreateApplication(app.processIdentifier)
   AXUIElementSetMessagingTimeout(root, 0.25)
@@ -306,4 +306,7 @@ private func run() {
   }
   emit("visible", meta)
 }
-run()
+@main
+enum DotActivityMain {
+  static func main() { run() }
+}

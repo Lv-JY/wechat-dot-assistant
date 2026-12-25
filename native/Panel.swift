@@ -1,5 +1,4 @@
 import AppKit
-import ApplicationServices
 import Combine
 import SwiftUI
 
@@ -27,7 +26,7 @@ struct Snapshot {
     case "badge": return "已识别未读标记"
     case "screen_locked": return "锁屏暂停"
     case "ambiguous": return "请只保留一个指定私聊窗口"
-    case "permission_required": return "需辅助功能权限"
+    case "permission_required": return "需授权访问 ChatGPT"
     default: return "请打开指定的 Dot 私聊并停在末尾"
     }
   }
@@ -81,7 +80,7 @@ struct Snapshot {
     case "wechat_offline": return "先登录 Mac 微信"
     case "no_window": return "请打开微信主窗口"
     case "screen_locked": return "解锁后自动恢复"
-    case "permission_required": return "需辅助功能权限"
+    case "permission_required": return "需授权访问微信"
     case "multiple_instances": return "检测到多个微信"
     case "starting": return "正在检查会话栏"
     default: return "请显示微信会话栏"
@@ -197,16 +196,12 @@ private struct Tile: View {
   @Published var busy = false
   @Published var formOpen = false
   @Published var note = ""
+  @Published var permissions = false
   @Published var options = false
   @Published var watchSheet = false
   @Published var watchName = ""
   @Published var watchText = false
   @Published fileprivate var selected: Feature?
-  func promptForAccessibility() {
-    let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-    let granted = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
-    note = granted ? "当前应用已获授权。请稍候，监听器会重试。" : "请在 macOS 辅助功能设置中核对此应用。你可以随时撤销授权。"
-  }
   func copyPrompt(sync: Bool = false, chat: Bool = false, all: Bool = false, full: Bool = false) {
     do {
       let text = try String(
@@ -547,6 +542,8 @@ struct ControlPanel: View {
             Text("本机服务  /  本人私聊").font(.caption).foregroundStyle(.secondary)
           }
           Spacer()
+          Button("权限引导") { control.permissions = true }
+            .controlSize(.large).help("打开微信与 ChatGPT 的系统权限设置说明")
           Button("功能设置") { control.options = true }
             .controlSize(.large).disabled(!d.active || control.busy)
           Button(d.active ? "停止服务" : "启动服务") { control.run(d.active ? "stop" : "start") }
@@ -558,11 +555,16 @@ struct ControlPanel: View {
           Text(d.text).font(.system(size: 13)).lineSpacing(3).foregroundStyle(.secondary).fixedSize(
             horizontal: false, vertical: true)
         }
-        if d.reader["lastState"] as? String == "permission_required" {
+        if let issue = d.accessWarning {
           HStack(spacing: 12) {
-            Text("辅助功能权限覆盖其他应用。仅在你信任本机代码时允许。").font(.callout)
-            Spacer()
-            Button("检查辅助功能权限") { control.promptForAccessibility() }
+            Image(systemName: "lock.shield").font(.title2).foregroundStyle(amber)
+              .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+              Text(issue).font(.callout.weight(.semibold))
+              Text("只用 ClawBot 私聊时可以跳过。").font(.callout).foregroundStyle(.secondary)
+            }.fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("查看步骤") { control.permissions = true }
           }.padding(12).background(amber.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
         }
         Grid(horizontalSpacing: 12, verticalSpacing: 10) {
@@ -718,13 +720,14 @@ struct ControlPanel: View {
                 "Codex 查询 \(d.count(queries, "queries")) 次 · 追问 \(d.count(queries, "followUps")) 次 · 本机补答 \(d.count(queries, "local")) 次。可发 /codex，五分钟内可追问“第二个呢”。"
               )
             }
-            Text("“Mac 可见”只统计在机器人预览里完整匹配的提醒。截断或连续消息可能无法核对，实际送达以手机为准。关掉此窗口不会停止后台服务。")
+            Text("“Mac 可见”只统计在机器人预览里完整匹配的提醒。“待核实”包含已提交但看不到完整预览的消息，实际送达以手机为准。关掉此窗口不会停止后台服务。")
           }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8).font(.callout)
             .foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 26).padding(.vertical, 20)
     }.frame(minWidth: 570, minHeight: 585)
       .onReceive(timer) { _ in control.refresh() }
+      .sheet(isPresented: $control.permissions) { PermissionGuide(control: control) }
       .sheet(isPresented: $control.options) { FeatureSettings(control: control) }
       .sheet(isPresented: $control.watchSheet) {
         VStack(alignment: .leading, spacing: 16) {

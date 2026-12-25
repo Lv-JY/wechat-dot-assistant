@@ -42,9 +42,9 @@ private func scan(_ stream: Bool) -> Frame {
   {
     return Frame(state: "screen_locked")
   }
-  guard AXIsProcessTrusted() else { return Frame(state: "permission_required") }
+  guard AppAccess.allowed(.wechat) else { return Frame(state: "permission_required") }
   let running = NSRunningApplication.runningApplications(
-    withBundleIdentifier: "com.tencent.xinWeChat")
+    withBundleIdentifier: AccessTarget.wechat.rawValue)
   guard let wechat = running.first else { return Frame(state: "wechat_offline") }
   guard running.count == 1 else { return Frame(state: "multiple_instances") }
   let app = AXUIElementCreateApplication(wechat.processIdentifier)
@@ -93,31 +93,36 @@ private func scan(_ stream: Bool) -> Frame {
   return frame
 }
 
-let encoder = JSONEncoder()
-let args = Array(CommandLine.arguments.dropFirst())
-let stream = args.first == "--pipe"
-if stream {
-  var st = stat()
-  // Message text must never go to an interactive terminal or a redirected log file.
-  guard fstat(STDOUT_FILENO, &st) == 0,
-    (st.st_mode & S_IFMT) == S_IFIFO || (st.st_mode & S_IFMT) == S_IFSOCK
-  else {
-    FileHandle.standardError.write(Data("A private pipe is required.\n".utf8))
-    exit(64)
+@main
+enum ReaderMain {
+  static func main() {
+    let encoder = JSONEncoder()
+    let args = Array(CommandLine.arguments.dropFirst())
+    let stream = args.first == "--pipe"
+    if stream {
+      var st = stat()
+      // Message text must never go to an interactive terminal or a redirected log file.
+      guard fstat(STDOUT_FILENO, &st) == 0,
+        (st.st_mode & S_IFMT) == S_IFIFO || (st.st_mode & S_IFMT) == S_IFSOCK
+      else {
+        FileHandle.standardError.write(Data("A private pipe is required.\n".utf8))
+        exit(64)
+      }
+    } else if !args.isEmpty && args.first != "--check" {
+      FileHandle.standardError.write(Data("Usage: wechat-ax [--check]\n".utf8))
+      exit(64)
+    }
+    let delay = max(0.5, min(30, Double(args.dropFirst().first ?? "1.0") ?? 1.0))
+    repeat {
+      let state: String = autoreleasepool {
+        let frame = scan(stream)
+        guard var data = try? encoder.encode(frame) else { exit(70) }
+        data.append(10)
+        do { try FileHandle.standardOutput.write(contentsOf: data) } catch { exit(0) }
+        return frame.state
+      }
+      if !stream { break }
+      Thread.sleep(forTimeInterval: state == "ok" ? delay : max(3.0, delay))
+    } while true
   }
-} else if !args.isEmpty && args.first != "--check" {
-  FileHandle.standardError.write(Data("Usage: wechat-ax [--check]\n".utf8))
-  exit(64)
 }
-let delay = max(0.5, min(30, Double(args.dropFirst().first ?? "1.0") ?? 1.0))
-repeat {
-  let state: String = autoreleasepool {
-    let frame = scan(stream)
-    guard var data = try? encoder.encode(frame) else { exit(70) }
-    data.append(10)
-    do { try FileHandle.standardOutput.write(contentsOf: data) } catch { exit(0) }
-    return frame.state
-  }
-  if !stream { break }
-  Thread.sleep(forTimeInterval: state == "ok" ? delay : max(3.0, delay))
-} while true
