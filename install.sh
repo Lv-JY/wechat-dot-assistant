@@ -96,6 +96,12 @@ get_archive() {
   # freshly built local archives. New releases never inherit these pins.
   if [[ -z "$expected" ]]; then
     case "$version/$cpu" in
+      1.2.1/arm64)
+        asset=969917760
+        expected='94508cb1a2274e524b7c569cd6ac6a3b3429841d98d9e37867b5591cc249d79c' ;;
+      1.2.1/x64)
+        asset=969917758
+        expected='45b8098e40f0c9262a2c306bdddaa0cb38fe82273f97b6b46ff8098d083757df' ;;
       1.2.0/arm64)
         asset=969627231
         expected='5f4978b3cf9a984b1a274bea5c5d6ed153c6670bf8b587e23cfd6db89c9850db' ;;
