@@ -165,12 +165,12 @@ function enqueueNotice(db, { kind, summary, noticeKey }, now, watchKey) {
   )
     throw Error('unsafe_output');
   const reason = full ? 'eligible' : category({ name: '主动通知', body: summary });
-  if (full && !relay && /^\s*(?:\[微信待办\]|【微信待办】|\[Dot\]|微信待办\s)/iu.test(summary))
+  if (full && !relay && /^\s*(?:\[(?:拾事|微信待办|Dot)\]|【(?:拾事|微信待办)】|(?:拾事|微信待办)\s)/iu.test(summary))
     throw Error('unsafe_output');
   if (
     !full &&
     (reason === 'robot' ||
-      /(?:^|\n)\s*\/|(?:^|\W)ev_[a-f0-9]{32}|\[微信待办\]|(?:^|\n)\s*(?:已记录|到时提醒|待办建议|已完成)\s*·/iu.test(
+      /(?:^|\n)\s*\/|(?:^|\W)ev_[a-f0-9]{32}|\[(?:拾事|微信待办)\]|(?:^|\n)\s*(?:已记录|到时提醒|待办建议|已完成)\s*·/iu.test(
         summary,
       ))
   )

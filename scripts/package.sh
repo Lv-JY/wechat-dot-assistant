@@ -32,7 +32,7 @@ for cpu in arm64 x64; do
   tar -xzf "$cache/$file" -C "$work" "$node_dir/bin/node" "$node_dir/LICENSE" "$node_dir/README.md"
   [[ "$(lipo -archs "$work/$node_dir/bin/node")" == "$arch" ]]
   root="$work/$cpu/$prefix"
-  app="$root/微信待办助手.app"
+  app="$root/拾事.app"
   mkdir -p "$root"
   bash scripts/build.sh "$arch" "$work/build-$cpu"
   bash scripts/bundle.sh "$app" "$work/build-$cpu" "$work/$node_dir"

@@ -1,11 +1,15 @@
-# WeChat Dot Assistant
+# Shishi 拾事 · AI task reminders for Mac
 
-[Website](https://lv-jy.github.io/wechat-dot-assistant/) · [简体中文](README.md) · [Download v1.2.0](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.0) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+[Website](https://lv-jy.github.io/wechat-dot-assistant/) · [简体中文](README.md) · [Download v1.2.1](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.1) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 [![CI](https://github.com/Lv-JY/wechat-dot-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/Lv-JY/wechat-dot-assistant/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-13775c)](LICENSE)
 
-Turn a new preview in the Mac WeChat sidebar into a task with your own ChatGPT Dot. Chat with Dot, ask follow-up questions and receive reminders in **your private WeChat ClawBot conversation**. Only the paired account can receive messages. The assistant cannot post to friends or groups.
+**Keep track of what matters in a busy inbox.**
+
+A friend asks for a poster by 4 pm. Shishi reads the new preview in a WeChat conversation you selected on your Mac. Your ChatGPT Dot picks out the deadline, and at 3:30 pm you get a reminder in **your private WeChat ClawBot chat**.
+
+Ask Dot follow-up questions in WeChat or enable read-only QQ Mail checks. Only your paired account receives reminders. Shishi cannot post to friends or groups.
 
 ![A simulated book club chat shows task extraction, a follow-up, a synced Dot reply and a completed reminder](docs/media/demo-en.gif)
 
@@ -23,36 +27,38 @@ Try [four interactive demos](https://lv-jy.github.io/wechat-dot-assistant/#demo)
 | Talk to Dot in WeChat | Enable 本人连续对话 and send the [conversation instructions](docs/dot-chat.txt) to that same Dot. |
 | Get ChatGPT updates in WeChat | Enable Dot 消息同步. To include answers and follow-ups, also enable 同时同步普通私聊. |
 
-**New in v1.2.0** — [QQ Mail screening](docs/qqmail.md#english-quick-start) checks new inbox messages every 15 minutes after you grant read-only access through the Codex CLI and enable it in the panel. Catch-up covers up to seven days. Dot receives only fixed labels and times. If Dot has not decided after five minutes, the Mac queues one alert to your paired account. This feature is off by default.
+[QQ Mail screening](docs/qqmail.md#english-quick-start) checks new inbox messages every 15 minutes after you grant read-only access through the Codex CLI and enable it in the panel. Catch-up covers up to seven days. Dot receives only fixed labels and times. If Dot has not decided after five minutes, the Mac queues one alert to your paired account. This feature is off by default.
 
 ## Install
 
+**Upgrading from WeChat Dot Assistant?** Since v1.2.1 the app is called Shishi (`拾事.app` in Finder). Stop the service and quit the old panel. Use the installer below or `Install.command` to replace the default installation. Keep your existing pairing, tasks, plugin name and Dot subscription. Update any custom scripts that refer to the old app path.
+
 Requires **macOS 13.5 or later**. Both Apple silicon and Intel packages include Node.js. No compiler is required for these packages. The app and bundled prompts use Simplified Chinese. The steps below identify the controls by their on-screen labels.
 
-Run this command in Terminal on your Mac. The installer selects your processor, checks the ZIP against its embedded SHA-256 checksum, verifies the app signature and installs to `~/Applications/微信待办助手.app`. It requires no administrator privileges and creates no login item.
+Run this command in Terminal on your Mac. The installer selects your processor, checks the ZIP against its embedded SHA-256 checksum, verifies the app signature and installs to `~/Applications/拾事.app`. It requires no administrator privileges and creates no login item.
 
 ```sh
 curl -fsSL --retry 3 https://raw.githubusercontent.com/Lv-JY/wechat-dot-assistant/main/install.sh | /bin/bash
 ```
 
-The [main branch installer](install.sh) can resume an interrupted ZIP download within the same run. It stops after five consecutive attempts without progress or 12 attempts in total. The [versioned v1.2.0 installer](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/install.sh) includes both archive checksums.
+The [main branch installer](install.sh) can resume an interrupted ZIP download within the same run. It stops after five consecutive attempts without progress or 12 attempts in total. The [versioned v1.2.1 installer](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.1/install.sh) includes both archive checksums.
 
-For manual installation, download the [Apple silicon ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/wechat-dot-assistant-1.2.0-macos-arm64.zip) or [Intel ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/wechat-dot-assistant-1.2.0-macos-x64.zip), check it against [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/SHA256SUMS), extract it and double-click `Install.command`.
+For manual installation, download the [Apple silicon ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.1/wechat-dot-assistant-1.2.1-macos-arm64.zip) or [Intel ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.1/wechat-dot-assistant-1.2.1-macos-x64.zip), check it against [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.1/SHA256SUMS), extract it and double-click `Install.command`.
 
-> The app uses an ad hoc signature. Apple has not notarized it. If macOS blocks it, verify the source or follow the [source build instructions](CONTRIBUTING.md). Before upgrading, stop the service and quit the old panel. Start the service again after installation. Pairing and preferences live outside the app. Upgrading preserves preferences. macOS may ask you to review app access again.
+> The app uses an ad hoc signature. Apple has not notarized it. If macOS blocks it, verify the source or follow the [source build instructions](CONTRIBUTING.md). Start the service again after installation. macOS may ask you to review app access again.
 
 ## Connect your account
 
-**ClawBot chat and tool-based Dot notifications work without window access.** For preview access, open 权限引导 (Permission guide) in the panel. On [macOS 27.3 or later](https://support.apple.com/149699), open System Settings → Privacy & Security → System & App Protection Override, then use + → Recent Requests → 微信待办助手 → Choose Apps. Select WeChat for conversation previews. Add ChatGPT only for the optional Dot window fallback or Codex sidebar checks. Keep system protection enabled. [See the guide screenshot](docs/media/permissions.png).
+**ClawBot chat and tool-based Dot notifications work without window access.** For preview access, open 权限引导 (Permission guide) in the panel. On [macOS 27.3 or later](https://support.apple.com/149699), open System Settings → Privacy & Security → System & App Protection Override, then use + → Recent Requests → 拾事 → Choose Apps. Select WeChat for conversation previews. Add ChatGPT only for the optional Dot window fallback or Codex sidebar checks. Keep system protection enabled. [See the guide screenshot](docs/media/permissions.png).
 
-1. **Test the local reader.** Sign in to WeChat for Mac and show the chat list. Launch 微信待办助手 and select 启动服务 (Start service). Use 权限引导 → 打开系统设置 to review access. Earlier systems may show a single Accessibility control for the launching app. If you are uncomfortable with that scope, skip it. The first sample establishes a baseline. Send `WXD-TEST-A` from your phone to your own File Transfer chat and check whether 测试标记 (test markers) increases.
+1. **Test the local reader.** Sign in to WeChat for Mac and show the chat list. Launch 拾事 and select 启动服务 (Start service). Use 权限引导 → 打开系统设置 to review access. Earlier systems may show a single Accessibility control for the launching app. If you are uncomfortable with that scope, skip it. The first sample establishes a baseline. Send `WXD-TEST-A` from your phone to your own File Transfer chat and check whether 测试标记 (test markers) increases.
 2. **Pair WeChat.** Select 配对微信 (Pair WeChat). Scan the QR code on the local page with your own account, then send `/ping` in your ClawBot chat. Cancel if WeChat warns that pairing would replace another integration. Two clients should never compete for the same inbox.
 3. **Connect your Dot.** Check that your account supports custom MCP servers, private tunnels and [MCP Events](https://developers.openai.com/plugins/build/mcp-events). Install the official client with `brew install openai/tools/tunnel-client`. Follow the [official tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) to create a dedicated personal tunnel and a key limited to Tunnels Use. Enter these under 更多操作 → 配置或更换隧道密钥 (More → Configure tunnel) on your Mac. Restart the service.
-4. **Subscribe.** In [ChatGPT Plugins](https://chatgpt.com/plugins), add a custom MCP server named 微信待办助手 and select your dedicated tunnel. The local service requires a per-run authorization header from the tunnel client. Only for this private setup, choose no additional user authentication. Connect the plugin. Select 复制 Dot 订阅说明 to copy the [subscription prompt](docs/dot-instructions.txt), send it to your Dot and review any confirmation. When the panel shows 订阅有效 (active subscription), try 更多操作 → 插入一条模拟事件. Dot should skip the sample without creating a task.
+4. **Subscribe.** In [ChatGPT Plugins](https://chatgpt.com/plugins), add a custom MCP server named 拾事 and select your dedicated tunnel. The local service requires a per-run authorization header from the tunnel client. Only for this private setup, choose no additional user authentication. Connect the plugin. Select 复制 Dot 订阅说明 to copy the [subscription prompt](docs/dot-instructions.txt), send it to your Dot and review any confirmation. When the panel shows 订阅有效 (active subscription), try 更多操作 → 插入一条模拟事件. Dot should skip the sample without creating a task.
 5. **Choose eligible previews.** Start with one chat you control. The command below replaces the allowlist and restarts the service. Include all desired names together. Chat names may remain in shell history. The 微信会话预览 switch in 功能设置 (Feature settings) enables all visible chats that pass local filtering.
 
 ```sh
-wxd="$HOME/Applications/微信待办助手.app/Contents/Resources/service/wxd"
+wxd="$HOME/Applications/拾事.app/Contents/Resources/service/wxd"
 "$wxd" scope allow "Example book club"
 "$wxd" restart
 "$wxd" status
@@ -107,7 +113,7 @@ Sidebar checks and bot messages are counted separately. A lock pauses preview re
 
 ## Control panel
 
-These v1.2.0 screenshots show simulated service activity and a selection of settings. See also the [permission guide](docs/media/permissions.png).
+These v1.2.1 screenshots show simulated service activity and a selection of settings. See also the [permission guide](docs/media/permissions.png).
 
 | Service status | Feature settings |
 | --- | --- |

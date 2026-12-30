@@ -50,8 +50,8 @@ function page() {
   return (
     '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
     refresh +
-    '<title>微信待办 · 本人配对</title><style>body{margin:0;background:#eff4f1;color:#152d2a;font:16px/1.6 system-ui,sans-serif}main{max-width:445px;margin:7vh auto;padding:32px 38px;border:1px solid #dbe6df;border-radius:20px;background:white;box-shadow:0 12px 50px #1036260a;text-align:center}b{color:#17664f;letter-spacing:.08em;font-size:12px}h1{margin:.6em 0;font-size:25px}img{padding:20px;display:block;margin:auto;image-rendering:pixelated}p{color:#43635a}button,input{font:inherit;border:1px solid #17644b;border-radius:9px;padding:12px 28px;margin:14px 0}button{color:white;background:#17644b;cursor:pointer}small{display:block;border-top:1px solid #dae7df;padding-top:18px;margin-top:20px;text-align:left;color:#536860;line-height:1.85}code{font-size:1.15em}</style>' +
-    '<main><b>WECHAT DOT ASSISTANT</b><h1>' +
+    '<title>拾事 Shishi · 本人配对</title><style>body{margin:0;background:#eff4f1;color:#152d2a;font:16px/1.6 system-ui,sans-serif}main{max-width:445px;margin:7vh auto;padding:32px 38px;border:1px solid #dbe6df;border-radius:20px;background:white;box-shadow:0 12px 50px #1036260a;text-align:center}b{color:#17664f;letter-spacing:.08em;font-size:12px}h1{margin:.6em 0;font-size:25px}img{padding:20px;display:block;margin:auto;image-rendering:pixelated}p{color:#43635a}button,input{font:inherit;border:1px solid #17644b;border-radius:9px;padding:12px 28px;margin:14px 0}button{color:white;background:#17644b;cursor:pointer}small{display:block;border-top:1px solid #dae7df;padding-top:18px;margin-top:20px;text-align:left;color:#536860;line-height:1.85}code{font-size:1.15em}</style>' +
+    '<main><b>拾事 SHISHI</b><h1>' +
     labels[s] +
     '</h1>' +
     action +

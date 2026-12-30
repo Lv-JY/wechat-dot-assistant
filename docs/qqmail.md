@@ -37,10 +37,10 @@ codex mcp get qqmail
 
 ## 定时查信
 
-安装 v1.2.0 或更新版本，启动服务，确认 Dot 订阅与本人 ClawBot 可用。在「功能设置」开启「QQ 邮箱定时查信」。主面板显示上次成功、下次尝试、等 Dot 决定和本机补发数量。安装包用户也可用内置命令查询状态。
+安装 v1.2.0 或更新版本，启动服务，确认 Dot 订阅与本人 ClawBot 可用。在「功能设置」开启「QQ 邮箱定时查信」。主面板显示上次成功、下次尝试、等 Dot 决定和本机补发数量。安装包用户也可用内置命令查询状态。下方路径适用于 v1.2.1 及以上，v1.2.0 用户请将 `拾事.app` 换成 `微信待办助手.app`。
 
 ```sh
-wxd="$HOME/Applications/微信待办助手.app/Contents/Resources/service/wxd"
+wxd="$HOME/Applications/拾事.app/Contents/Resources/service/wxd"
 "$wxd" qqmail --status
 ```
 

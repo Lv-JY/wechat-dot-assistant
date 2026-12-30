@@ -1,5 +1,16 @@
 # 更新日志 · Changelog
 
+## 1.2.1 · 2026-12-30
+
+[拾事 Shishi 下载](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.1) · [项目官网](https://lv-jy.github.io/wechat-dot-assistant/) · [Release notes](docs/releases/v1.2.1.md)
+
+- 「微信待办助手」更名为「拾事 Shishi」。更新 Mac 面板、权限引导、配对页面、双语文档、演示和官网。仓库与官网地址不变。
+- 安装器识别默认位置的旧版并安装为 `拾事.app`。应用标识、数据目录、配对和订阅不变。自定义脚本若引用旧应用路径，请更新路径。
+- 新提醒使用 `[拾事]` 前缀。新旧两种提醒都能被识别，避免再当作待办。Dot 私聊沿用 `[Dot]`。
+- WeChat Dot Assistant is now **Shishi**. The app, setup guides, demos and website use the new name. Repository and website URLs are unchanged.
+- The installer migrates the default app to `拾事.app`, keeping the bundle identifier, data directory, pairing and subscriptions. Update any custom app paths.
+- Both reminder prefixes are recognized. Dot conversation replies keep the `[Dot]` label.
+
 ## 1.2.0 · 2026-12-30
 
 [正式版下载](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.0) · [项目官网](https://lv-jy.github.io/wechat-dot-assistant/) · [Release notes](docs/releases/v1.2.0.md)

@@ -433,7 +433,7 @@ test('late tool reads have a bounded grace period and local answers are clearly 
   db.run("UPDATE outgoing SET at=? WHERE status='queued'", Date.now() - 1);
   await bot.flush();
   assert.equal(sent.length, 1);
-  assert.match(sent[0], /^\[微信待办\] 本机查询/);
+  assert.match(sent[0], /^\[拾事\] 本机查询/);
   assert.equal(db.observeEcho(sent[0]), true);
   assert.equal(db.projectReplies.counts.local, 1);
   assert.equal(db.projectReplies.counts.dot, 0);

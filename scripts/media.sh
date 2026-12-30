@@ -7,6 +7,7 @@ mkdir -p .build/media docs/media
 swiftc -D DOCS_CAPTURE -parse-as-library native/Access.swift native/PermissionGuide.swift native/Panel.swift scripts/media/Capture.swift -o .build/media/capture
 .build/media/capture docs/media
 swiftc -parse-as-library scripts/media/Story.swift -o .build/media/story
+.build/media/story docs/media share
 for lang in zh en; do
   .build/media/story ".build/media/$lang" "$lang"
   ffmpeg -hide_banner -loglevel error -y -framerate 10 -i ".build/media/$lang/%03d.png" \

@@ -169,7 +169,7 @@ function renderScene(i) {
       el.classList.toggle('selected', k === scene.contact),
     );
     if (scene.contact === 1) {
-      one('.contact.selected small').textContent = '[微信待办] 到时提醒 · 整理资料';
+      one('.contact.selected small').textContent = '[拾事] 到时提醒 · 整理资料';
       one('.contact.selected time').textContent = scene.time;
     }
   }
@@ -261,7 +261,7 @@ document.addEventListener('keydown', (e) => {
 });
 const img = $('panel-img');
 const labels = {
-  panel: '微信待办助手主面板',
+  panel: '拾事 Shishi 主面板',
   settings: '可选功能设置',
   permissions: '按应用授权指南',
 };

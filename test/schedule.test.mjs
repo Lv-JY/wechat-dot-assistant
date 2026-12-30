@@ -20,10 +20,10 @@ test('compact same-day previews preserve title, source and both times and can be
     ack.text,
     '待办建议 · 准备会议白板2\n北京时间 2026/07/08 10:00 提醒，10:30 截止\n来源 示例群',
   );
-  assert.ok(('[微信待办] ' + ack.text).length < 70);
+  assert.ok(('[拾事] ' + ack.text).length < 70);
   db.settle(ack.id, 'submitted');
-  assert.equal(db.observeEcho('微信待办 ' + ack.text.slice(0, -1) + '…', start + 1000), false);
-  assert.equal(db.observeEcho('微信待办 ' + ack.text, start + 2000), true);
+  assert.equal(db.observeEcho('拾事 ' + ack.text.slice(0, -1) + '…', start + 1000), false);
+  assert.equal(db.observeEcho('拾事 ' + ack.text, start + 2000), true);
 });
 
 test('Beijing time includes the second date across midnight and nonzero seconds only', () => {

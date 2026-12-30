@@ -1,4 +1,4 @@
-# 微信待办助手项目页
+# 拾事 Shishi · 项目官网
 
 访问[项目官网](https://lv-jy.github.io/wechat-dot-assistant/)，也可以直接在本机用浏览器打开 [index.html](index.html)。网页是独立的静态演示，不会连接本机助手、微信、Dot 或邮箱。示例对话与界面截图均使用虚构数据。仅在点击复制时请求写入剪贴板。
 
@@ -6,7 +6,7 @@
 
 - 编辑 [index.html](index.html) 更新文案、安装区、下载链接和常见问题。正式版本号与两个架构的 ZIP、校验文件应一起更新。
 - 互动场景在 [main.js](main.js) 的 `scenarios` 中，页面样式在 [style.css](style.css)。内容由项目维护者写入，请勿将外部消息或用户输入交给场景模板渲染。
-- 图标和手绘壁纸位于 [assets](assets)。截图和动图复用项目的 [模拟演示素材](../docs/media)，请勿以真实聊天截图替换。
+- 图标和手绘壁纸位于 [assets](assets)。分享卡片、截图和动图复用项目的 [模拟演示素材](../docs/media)，请勿以真实聊天截图替换。运行 `bash scripts/media.sh` 可重新生成。`og:image` 指向官网的 `assets/share.jpg`，尺寸为 1200 × 630。
 - 发布新版本时，同步更新演示、问答、配置指南与 [静态页测试](../test/website.test.mjs)。请等 GitHub Release 附件通过校验后，再更新在线版本。
 
 在仓库根目录执行下面的命令，生成只包含网页、脚本和公开素材的独立目录。命令不会上传文件。

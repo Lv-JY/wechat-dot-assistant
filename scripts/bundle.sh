@@ -23,12 +23,12 @@ plist="$app/Contents/Info.plist"
 plutil -create xml1 "$plist"
 field() { plutil -insert "$1" -string "$2" "$plist"; }
 field CFBundleIdentifier org.wechatdot.local.panel
-field CFBundleName 微信待办助手
-field CFBundleDisplayName 微信待办助手
+field CFBundleName 拾事
+field CFBundleDisplayName 拾事
 field CFBundleExecutable WechatDotPanel
 field CFBundleIconFile Panel
 field CFBundleShortVersionString "$(node -p 'require("./package.json").version')"
-field CFBundleVersion 8
+field CFBundleVersion 9
 field CFBundlePackageType APPL
 field LSMinimumSystemVersion 13.5
 field WeChatDotArchitecture "$(lipo -archs "$out/WechatDotPanel")"

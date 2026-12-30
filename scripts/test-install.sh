@@ -15,13 +15,14 @@ export HOME="$work/test home"
 mkdir -p "$HOME"
 cpu=x64
 if [[ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" == 1 ]]; then cpu=arm64; fi
-app="$HOME/Applications/微信待办助手.app"
+app="$HOME/Applications/拾事.app"
+legacy="$HOME/Applications/微信待办助手.app"
 data="$HOME/Library/Application Support/WeChatDot"
 archive="$release/$prefix-macos-$cpu.zip"
 for kind in arm64 x64; do
   ditto -x -k "$release/$prefix-macos-$kind.zip" "$work/$kind"
   dir="$work/$kind/$prefix"
-  bundle="$dir/微信待办助手.app"
+  bundle="$dir/拾事.app"
   codesign --verify --deep --strict "$bundle"
   test -x "$dir/Install.command"
   test -r "$bundle/Contents/Resources/Node/LICENSE"
@@ -34,6 +35,9 @@ for kind in arm64 x64; do
   done
   test ! -e "$bundle/Contents/Resources/service/.build/diagnostics"
   test "$(plutil -extract CFBundleShortVersionString raw -o - "$bundle/Contents/Info.plist")" = "$version"
+  test "$(plutil -extract CFBundleDisplayName raw -o - "$bundle/Contents/Info.plist")" = 拾事
+  test "$(plutil -extract CFBundleName raw -o - "$bundle/Contents/Info.plist")" = 拾事
+  test "$(plutil -extract CFBundleIdentifier raw -o - "$bundle/Contents/Info.plist")" = org.wechatdot.local.panel
   arch=arm64
   [[ "$kind" == x64 ]] && arch=x86_64
   for f in "$bundle/Contents/MacOS/WechatDotPanel" "$bundle/Contents/Helpers/node" \
@@ -49,7 +53,11 @@ mkdir -p "$HOME/Applications" "$work/unrelated"
 ln -s "$work/unrelated" "$app"
 if bash "$release/install.sh" --archive "$archive" --no-open; then exit 1; fi
 test -L "$app" && unlink "$app"
+mkdir -p "$legacy"
+touch "$legacy/unrelated"
 bash "$release/install.sh" --archive "$archive" --no-open
+test -f "$legacy/unrelated"
+mv "$legacy" "$work/unrelated.app"
 test ! -e "$data"
 cli="$app/Contents/Resources/service/wxd"
 "$cli" qqmail --help | grep -- '--deliver' >/dev/null
@@ -66,8 +74,16 @@ test "$("$app/Contents/Helpers/node" -p 'process.versions.node')" = 24.24.0
 test -f "$data/device.key" && test ! -e "$data/run/service.pid"
 cp "$data/device.key" "$work/before"
 cp "$data/config.enc" "$work/config-before"
+mv "$app" "$legacy"
 "$work/$cpu/$prefix/Install.command" --no-open
+test ! -e "$legacy"
+test -d "$app"
+cmp "$data/device.key" "$work/before"
+cmp "$data/config.enc" "$work/config-before"
+ln -s "$app" "$legacy"
+"$work/$cpu/$prefix/Install.command" --no-open
+test -L "$legacy"
 cmp "$data/device.key" "$work/before"
 cmp "$data/config.enc" "$work/config-before"
 codesign --verify --deep --strict "$app"
-echo "Verified both bundles, $cpu install, upgrade, isolation and rejection paths."
+echo "Verified both bundles, $cpu install, rename, upgrade, isolation and rejection paths."

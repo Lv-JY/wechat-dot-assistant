@@ -17,8 +17,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: "应用版本与安装方式 / Version and install method"
-      placeholder: "v1.2.0 · Install.command"
+      label: "拾事版本和安装方式 / Shishi version and installation method"
+      placeholder: "v1.2.1 · Install.command"
     validations:
       required: true
   - type: input

@@ -47,7 +47,7 @@ export function category(row, { allow = null, deny = [] } = {}) {
   if (
     serviceName.test(room) ||
     /(?:claw[\s_-]*bot|dot[\s_-]*bridge|openclaw|chatgpt|机器人|bot)\s*:/iu.test(body) ||
-    /(?:\[WD\]|【微信待办】|\[微信待办\]|^微信待办\s|^\[Dot\])/iu.test(body)
+    /(?:\[WD\]|【(?:拾事|微信待办)】|\[(?:拾事|微信待办)\]|^(?:拾事|微信待办)\s|^\[Dot\])/iu.test(body)
   )
     return 'robot';
   if (

@@ -156,7 +156,7 @@ struct Snapshot {
     if !connected { return "云端暂时不可用" }
     if !canReply && online { return "需要刷新微信私聊" }
     if blocked > 0 { return "有预览未能送达" }
-    if ready { return "正在监听微信待办" }
+    if ready { return "正在查看微信会话预览" }
     return "等待完成连接"
   }
   var text: String {
@@ -581,7 +581,10 @@ struct ControlPanel: View {
                 colors: [green, Color(red: 0.04, green: 0.34, blue: 0.29)], startPoint: .topLeading,
                 endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 13))
           VStack(alignment: .leading, spacing: 3) {
-            Text("微信待办助手").font(.system(size: 19, weight: .bold))
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+              Text("拾事").font(.system(size: 19, weight: .bold))
+              Text("Shishi").font(.system(size: 15, weight: .semibold)).foregroundStyle(green)
+            }
             Text("本机服务  /  本人私聊").font(.caption).foregroundStyle(.secondary)
           }
           Spacer()
@@ -818,7 +821,7 @@ struct ControlPanel: View {
     @NSApplicationDelegateAdaptor(PanelDelegate.self) var delegate
     @StateObject private var control = LocalControl()
     var body: some Scene {
-      Window("微信待办助手", id: "main") {
+      Window("拾事 Shishi", id: "main") {
         ControlPanel(control: control).onAppear {
           // Explicit, one-time restoration after an upgrade. A normal launch
           // never starts monitoring or changes the user's privacy settings.

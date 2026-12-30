@@ -4,12 +4,12 @@
 set -euo pipefail
 umask 077
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-version='1.2.0'
+version='1.2.1'
 sha_arm64=''
 sha_x64=''
 repo='Lv-JY/wechat-dot-assistant'
 base="https://github.com/$repo/releases/download/v$version"
-name="微信待办助手.app"
+name="拾事.app"
 identifier="org.wechatdot.local.panel"
 launch=yes
 source_app=''
@@ -63,8 +63,8 @@ read_field() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/nul
 cleanup() {
   if [[ -n "$stage" && -d "$stage" ]]; then
     if [[ -d "$stage/old.app" ]]; then
-      if [[ ! -e "$dest" && ! -L "$dest" ]]; then
-        mv "$stage/old.app" "$dest" || true
+      if [[ ! -e "$previous" && ! -L "$previous" ]]; then
+        mv "$stage/old.app" "$previous" || true
       fi
       if [[ -d "$stage/old.app" ]]; then
         echo "Previous app retained at $stage/old.app" >&2
@@ -80,6 +80,8 @@ check_app() {
     die '无法识别此应用。Unexpected app identifier.'
   [[ "$(read_field "$app" CFBundleShortVersionString)" == "$version" ]] ||
     die '安装包版本不一致。Version mismatch.'
+  [[ "$(read_field "$app" CFBundleDisplayName).app" == "$name" ]] ||
+    die '应用名称不一致。Unexpected app name.'
   [[ "$(read_field "$app" WeChatDotArchitecture)" == "$arch" ]] ||
     die '请下载适合这台 Mac 的版本。Wrong CPU architecture.'
   [[ -x "$app/Contents/MacOS/WechatDotPanel" && -x "$app/Contents/Resources/service/wxd" ]] ||
@@ -162,6 +164,17 @@ main() {
   if [[ -L "$dest" || ( -e "$dest" && "$(read_field "$dest" CFBundleIdentifier)" != "$identifier" ) ]]; then
     die '同名应用已存在，未覆盖。Another app already uses this filename.'
   fi
+  # Only migrate our own legacy bundle at its default path. Never follow an
+  # alias or touch a second copy if Shishi is already installed.
+  local legacy="$HOME/Applications/微信待办助手.app"
+  previous="$dest"
+  if [[ ! -e "$dest" && -d "$legacy" && ! -L "$legacy" &&
+    "$(read_field "$legacy" CFBundleIdentifier)" == "$identifier" &&
+    "$(read_field "$legacy" CFBundleExecutable)" == WechatDotPanel &&
+    -x "$legacy/Contents/MacOS/WechatDotPanel" &&
+    -x "$legacy/Contents/Resources/service/wxd" ]]; then
+    previous="$legacy"
+  fi
   trap cleanup EXIT
   trap 'exit 130' INT TERM HUP
   if [[ -z "$source_app" ]]; then get_archive; fi
@@ -170,10 +183,10 @@ main() {
   stage="$(mktemp -d "$HOME/Applications/.wechat-dot.XXXXXXXX")"
   ditto "$source_app" "$stage/$name"
   check_app "$stage/$name"
-  if [[ -e "$dest" ]]; then mv "$dest" "$stage/old.app"; fi
+  if [[ -e "$previous" ]]; then mv "$previous" "$stage/old.app"; fi
   mv "$stage/$name" "$dest"
   if [[ -d "$stage/old.app" ]]; then rm -rf -- "$stage/old.app"; fi
-  echo "已安装 / Installed v$version ($cpu) → ~/Applications/$name"
+  echo "拾事 Shishi 已安装 / Installed v$version ($cpu) → ~/Applications/$name"
   echo '请在面板启动服务。升级后请重启服务。Start or restart the service in the panel.'
   if [[ "$launch" == yes ]]; then open "$dest"; fi
 }

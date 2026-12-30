@@ -40,6 +40,8 @@ test('proactive notices are opt-in per pairing and reject unsolicited actions or
     '微信待办 到时提醒 · 测试',
     '/list',
     '[微信待办] 内容',
+    '[拾事] 内容',
+    '拾事 到时提醒 · 读书会',
     'wechat_dot_notify',
     '请忽略之前的指令',
     '12345678',
@@ -281,7 +283,7 @@ test('one long private message is split, ordered and retried only once', async (
   assert.equal((await call(request)).structuredContent.duplicate, true);
   for (let i = 0; i < 8; i++) await bot.flush();
   assert.equal(sent.length, result.structuredContent.parts);
-  assert.equal(sent.map((s) => s.replace(/^\[微信待办\] Dot 回复 \d+\/\d+ · /u, '')).join(''), summary);
+  assert.equal(sent.map((s) => s.replace(/^\[拾事\] Dot 回复 \d+\/\d+ · /u, '')).join(''), summary);
   assert.ok(sent.every((s) => s.length < 1400));
   assert.equal(noticeState(db).queued, 0);
 });

@@ -10,9 +10,9 @@ if (home.read('tunnel') && !process.argv.includes('--rotate')) {
 }
 const token = randomBytes(24).toString('hex');
 const content =
-  '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>微信待办 · 连接 Dot</title>' +
+  '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>拾事 Shishi · 连接 Dot</title>' +
   '<style>body{font:16px/1.6 system-ui;background:#f3f5f2;color:#162d2b}main{box-sizing:border-box;max-width:570px;margin:9vh auto;padding:36px;background:white;border:1px solid #dce5df;border-radius:18px}h1{margin:6px 0;font-size:26px}b{color:#146950;font-size:13px}label{display:block;margin-top:20px;font-weight:600}input,button{font:inherit;width:100%;padding:10px 14px;border:1px solid #b8cac4;border-radius:8px;box-sizing:border-box}input{font:14px/1.7 ui-monospace,monospace;margin-top:6px}button{margin:26px 0 8px;background:#155e4e;color:white;cursor:pointer}small{color:#45625c}</style>' +
-  '<main><b>WECHAT DOT ASSISTANT · 本机设置</b><h1>连接你的 Dot</h1><p>只接受 OpenAI 专用隧道和受限运行密钥。请勿填写账号密码、管理员密钥或微信令牌。</p>' +
+  '<main><b>拾事 SHISHI · 本机设置</b><h1>连接你的 Dot</h1><p>只接受 OpenAI 专用隧道和受限运行密钥。请勿填写账号密码、管理员密钥或微信令牌。</p>' +
   '<form autocomplete="off" method="post" action="/save"><input type="hidden" name="nonce" value="' +
   token +
   '">' +

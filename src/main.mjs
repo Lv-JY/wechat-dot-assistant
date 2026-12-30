@@ -59,7 +59,7 @@ try {
       });
     }
   }, 700);
-  console.log('WeChat Dot is running. Use npm run status for local counters.');
+  console.log('Shishi is running. Use npm run status for local counters.');
 } catch (e) {
   console.error(
     e.message === 'already_running'

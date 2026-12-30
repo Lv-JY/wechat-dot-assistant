@@ -17,7 +17,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { category } from './privacy.mjs';
 
 const base = 'https://ilinkai.weixin.qq.com';
-const baseInfo = { channel_version: '3.0.0/wechat-dot-assistant', bot_agent: 'WeChatDot/1.2.0' };
+const baseInfo = { channel_version: '3.0.0/wechat-dot-assistant', bot_agent: 'WeChatDot/1.2.1' };
 function trustedBase(input) {
   const url = new URL(input || base);
   if (
@@ -407,11 +407,11 @@ export class Weixin {
     } else if (item.id.startsWith('dot:') && item.id.includes(':full-')) {
       if (item.context || !validFullNotice(this.home, item.id, item.text, c)) return 'rejected';
     } else if (category({ name: '提醒', body: item.text }) !== 'eligible') return 'rejected';
-    let prefix = '[微信待办] ';
+    let prefix = '[拾事] ';
     if (item.id.startsWith('chat:')) {
       const [index, total] = item.id.split(':').at(-1).split('-');
       prefix =
-        (item.projectGuard?.local ? '[微信待办] 本机查询 · ' : '[Dot] ') +
+        (item.projectGuard?.local ? '[拾事] 本机查询 · ' : '[Dot] ') +
         (total === '1' ? '' : index + '/' + total + ' · ');
     }
     const msg = {

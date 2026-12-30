@@ -12,6 +12,37 @@ const tag = 'v' + version;
 const repo = 'https://github.com/Lv-JY/wechat-dot-assistant';
 const download = repo + '/releases/download/' + tag + '/';
 
+test('Shishi has one display name while retaining the app, MCP and repository identities', () => {
+  const pkg = JSON.parse(read('package.json'));
+  assert.equal(pkg.displayName, '拾事 Shishi');
+  assert.equal(pkg.name, 'wechat-dot-assistant');
+  assert.equal(pkg.repository.url, 'git+' + repo + '.git');
+  assert.ok(
+    read('src/mcp.mjs').includes("name: '" + pkg.name + "', title: '" + pkg.displayName + "'"),
+  );
+  assert.ok(read('native/Panel.swift').includes('Window("' + pkg.displayName + '"'));
+  const bundle = read('scripts/bundle.sh');
+  assert.match(bundle, /^field CFBundleIdentifier org\.wechatdot\.local\.panel$/mu);
+  for (const field of ['CFBundleName', 'CFBundleDisplayName'])
+    assert.ok(bundle.includes('field ' + field + ' 拾事\n'));
+  for (const file of [
+    'README.md',
+    'README.en.md',
+    'docs/setup.md',
+    'docs/mac.txt',
+    'docs/qqmail.md',
+    'install.sh',
+    'scripts/install.sh',
+    'scripts/package.sh',
+    '.github/workflows/ci.yml',
+  ])
+    assert.ok(read(file).includes('拾事.app'), file);
+  for (const file of ['docs/start.txt', 'docs/mac.txt', 'docs/releases/' + tag + '.md'])
+    assert.ok(read(file).includes(pkg.displayName), file);
+  for (const mode of ['all', 'chat', 'full', 'instructions', 'sync'])
+    assert.ok(read('docs/dot-' + mode + '.txt').includes('「拾事」（原「微信待办助手」）'), mode);
+});
+
 test('installation paths, published filenames and both user guides agree', () => {
   assert.ok(read('install.sh').includes("version='" + version + "'"));
   const files = [

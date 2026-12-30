@@ -25,6 +25,7 @@ test('site export has only explicit public files and no external scripts or loca
     'panel.png',
     'permissions.png',
     'settings.png',
+    'share.jpg',
     'tide.svg',
   ]);
   assert.doesNotThrow(() => new Script(js));
@@ -47,6 +48,21 @@ test('site export has only explicit public files and no external scripts or loca
     else assert.ok(existsSync(join(dir, link)), link);
   }
   assert.ok(css.includes('prefers-reduced-motion'));
+});
+
+test('the Shishi link preview, demo and download section use the public name', (t) => {
+  const { dir, html, js } = build(t);
+  assert.ok(html.includes('<title>拾事 Shishi'));
+  assert.ok(html.includes('消息再多，重要的事别忘了。'));
+  assert.ok(html.includes('<h3>拾事 Shishi</h3>'));
+  assert.equal(html.match(/aria-label="拾事 Shishi 首页"/gu)?.length, 2);
+  assert.ok(html.includes('[拾事]') && js.includes('[拾事]'));
+  assert.doesNotMatch(html + js, /\[微信待办\]/u);
+  assert.ok(html.includes('property="og:image" content="' + homepage + 'assets/share.jpg"'));
+  const share = readFileSync(join(dir, 'assets/share.jpg'));
+  assert.equal(share.readUInt16BE(0), 0xffd8);
+  assert.equal(share.readUInt16BE(share.length - 2), 0xffd9);
+  assert.ok(share.length < 500000);
 });
 
 test('public site, installation links and both guides agree on the current release', (t) => {

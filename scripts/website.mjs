@@ -16,7 +16,7 @@ export function exportWebsite(parent = join(root, '.build')) {
   for (const f of ['style.css', 'assets/logo.svg', 'assets/tide.svg']) {
     copyFileSync(join(root, 'website', f), join(output, f));
   }
-  for (const f of ['demo-zh.gif', 'panel.png', 'permissions.png', 'settings.png']) {
+  for (const f of ['demo-zh.gif', 'panel.png', 'permissions.png', 'settings.png', 'share.jpg']) {
     copyFileSync(join(root, 'docs', 'media', f), join(output, 'assets', f));
   }
   return output;

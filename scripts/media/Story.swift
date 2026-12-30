@@ -209,7 +209,7 @@ private struct Story: View {
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 13) {
           Mark(unit: 45)
-          Text(tx("微信待办助手", "WeChat Dot Assistant")).font(
+          Text(tx("拾事 Shishi", "Shishi 拾事")).font(
             .system(size: en ? 23 : 26, weight: .semibold)
           ).foregroundStyle(Color.white)
         }
@@ -243,6 +243,78 @@ private struct Story: View {
   }
 }
 
+// An evergreen link preview with the same fictional example as the public demo.
+private struct ShareCard: View {
+  var body: some View {
+    ZStack {
+      RadialGradient(
+        colors: [color(0x164f44), color(0x09211e), color(0x050b0b)],
+        center: UnitPoint(x: 0.85, y: 0.64), startRadius: 30, endRadius: 930)
+      Canvas { ctx, _ in
+        for i in 0..<32 {
+          let d = CGFloat(i)
+          var wave = Path()
+          wave.move(to: CGPoint(x: 0, y: 750 + d))
+          wave.addCurve(
+            to: CGPoint(x: 1210, y: 62 + 13 * d),
+            control1: CGPoint(x: 720, y: 210 + d * 20),
+            control2: CGPoint(x: 900, y: 895 - d * 7))
+          ctx.stroke(wave, with: .color(mint.opacity(0.14)), lineWidth: 1)
+        }
+      }
+      HStack {
+        VStack(alignment: .leading, spacing: 0) {
+          HStack(spacing: 14) {
+            Mark(unit: 58)
+            Text("拾事").font(.system(size: 36, weight: .bold))
+            Text("Shishi").font(.system(size: 32, weight: .semibold)).foregroundStyle(mint)
+          }
+          Spacer()
+          VStack(alignment: .leading, spacing: 6) {
+            Text("消息再多，")
+            Text("重要的事别忘了。").foregroundStyle(mint)
+          }.font(.system(size: 67, weight: .bold)).fixedSize()
+          Spacer()
+          Text("微信和 QQ 邮箱里的待办，私聊提醒你。")
+            .font(.system(size: 25, weight: .medium)).foregroundStyle(color(0xc3d9d1))
+        }.frame(height: 446)
+        Spacer()
+        VStack(alignment: .leading, spacing: 0) {
+          VStack(alignment: .leading, spacing: 15) {
+            HStack {
+              Text("周末读书会").fontWeight(.semibold)
+              Spacer()
+              Text("14:18").monospacedDigit()
+            }.font(.system(size: 19)).foregroundStyle(secondary)
+            Text("今天四点前发一下海报吧。").font(.system(size: 27, weight: .medium))
+          }
+          .foregroundStyle(ink).padding(28).frame(width: 387)
+          .background(paper, in: RoundedRectangle(cornerRadius: 28))
+          HStack(spacing: 14) {
+            VStack(spacing: 7) {
+              ForEach(0..<3) { _ in Circle().fill(mint).frame(width: 5, height: 5) }
+            }
+            Text("Dot 提取待办").font(.system(size: 18, weight: .medium)).foregroundStyle(mint)
+          }.padding(.leading, 56).frame(height: 79)
+          VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+              Mark(unit: 30)
+              Text("拾事 · 到时提醒").fontWeight(.semibold)
+              Spacer()
+              Text("15:30").monospacedDigit()
+            }.font(.system(size: 20)).foregroundStyle(color(0x255649))
+            Text("发送读书会海报").font(.system(size: 32, weight: .bold))
+            Text("今天 16:00 截止").font(.system(size: 21, weight: .medium)).foregroundStyle(jade)
+          }
+          .foregroundStyle(ink).padding(28).frame(width: 386)
+          .background(color(0xbcf7da), in: RoundedRectangle(cornerRadius: 28))
+          .padding(.leading, 50)
+        }
+      }.padding(.horizontal, 80).foregroundStyle(.white)
+    }.frame(width: 1200, height: 630)
+  }
+}
+
 @main enum Render {
   @MainActor static func main() throws {
     let dir = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
@@ -250,6 +322,16 @@ private struct Story: View {
     let app = NSApplication.shared
     app.setActivationPolicy(.prohibited)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    if CommandLine.arguments[2] == "share" {
+      let renderer = ImageRenderer(content: ShareCard().environment(\.colorScheme, .light))
+      renderer.scale = 1
+      guard let image = renderer.cgImage,
+        let data = NSBitmapImageRep(cgImage: image).representation(
+          using: .jpeg, properties: [.compressionFactor: 0.95])
+      else { throw CocoaError(.fileWriteUnknown) }
+      try data.write(to: dir.appendingPathComponent("share.jpg"))
+      return
+    }
     for i in 0..<216 {
       try autoreleasepool {
         let renderer = ImageRenderer(

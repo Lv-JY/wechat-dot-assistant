@@ -84,7 +84,7 @@ test('drafts, billing amounts, addresses, approvals and public URLs reach the ow
   assert.equal(sent.length, 0);
   context();
   for (let i = 0; i < 3; i++) await bot.flush();
-  assert.deepEqual(sent, ['[微信待办] Dot 追问 · ' + mail]);
+  assert.deepEqual(sent, ['[拾事] Dot 追问 · ' + mail]);
   assert.equal((await call({ summary: '同一条重试' })).structuredContent.duplicate, true);
   assert.equal(noticeState(db).full, 1);
   assert.equal(db.report().activeTasks, 0);
@@ -109,7 +109,7 @@ test('the full path blocks credentials before splitting and only stores filtered
   assert.ok(r.redacted && r.parts > 5);
   for (let i = 0; i < r.parts; i++) await bot.flush();
   assert.equal(sent.length, r.parts);
-  const joined = sent.map((s) => s.replace(/^\[微信待办\] Dot 回复 \d+\/\d+ · /u, '')).join('');
+  const joined = sent.map((s) => s.replace(/^\[拾事\] Dot 回复 \d+\/\d+ · /u, '')).join('');
   assert.equal(joined, filterFullText(input).text);
   assert.ok(!joined.includes(secret) && joined.includes(mail));
   assert.ok(sent.every((line) => line.length < 1400));

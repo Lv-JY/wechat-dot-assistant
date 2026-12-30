@@ -7,17 +7,24 @@
     <meta name="color-scheme" content="dark" />
     <meta
       name="description"
-      content="在 Mac 上用 ChatGPT Dot 从微信会话预览和 QQ 邮箱中筛选待办，通过 ClawBot 提醒自己。体验互动演示，下载 Apple 芯片或 Intel 版微信待办助手。"
+      content="拾事 Shishi 是一款开源的 Mac AI 待办助手。用 ChatGPT Dot 从微信会话预览和 QQ 邮箱中找出待办，通过 ClawBot 私聊提醒你。支持 Apple 芯片和 Intel。"
     />
-    <meta property="og:title" content="微信待办助手 · 把微信消息变成到时提醒" />
+    <meta property="og:title" content="拾事 Shishi · 消息再多，重要的事别忘了。" />
     <meta
       property="og:description"
-      content="在 Mac 上运行，提醒只发给配对的本人。支持 Apple 芯片和 Intel。"
+      content="微信和 QQ 邮箱里的待办，私聊提醒你。适用于 Mac 的开源 AI 待办助手。"
     />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="拾事 Shishi" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:image" content="https://lv-jy.github.io/wechat-dot-assistant/assets/share.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="拾事把读书会群里的海报截止时间变成一条微信私聊提醒，模拟数据" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta property="og:url" content="https://lv-jy.github.io/wechat-dot-assistant/" />
     <link rel="canonical" href="https://lv-jy.github.io/wechat-dot-assistant/" />
-    <title>微信待办助手 · 微信里说过的事，到点提醒你</title>
+    <title>拾事 Shishi · 微信与 QQ 邮箱 AI 待办助手</title>
     <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
     <link rel="preload" href="assets/tide.svg" as="image" fetchpriority="high" />
     <link rel="stylesheet" href="style.css" />
@@ -135,8 +142,8 @@
     <a class="skip" href="#main">跳到正文</a>
     <header class="topbar">
       <div class="wrap bar">
-        <a class="brand" href="#top" aria-label="微信待办助手首页"
-          ><img src="assets/logo.svg" width="35" height="35" alt="" />微信待办助手</a
+        <a class="brand" href="#top" aria-label="拾事 Shishi 首页"
+          ><img src="assets/logo.svg" width="35" height="35" alt="" /><span>拾事 <b lang="en">Shishi</b></span></a
         >
         <nav id="nav" aria-label="页面导航">
           <a href="#demo">功能演示</a><a href="#privacy">隐私与权限</a
@@ -168,14 +175,14 @@
         <div class="intro wrap">
           <a
             class="release"
-            href="https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.0"
+            href="https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.1"
             target="_blank"
             rel="noopener noreferrer"
-            ><svg class="ico" aria-hidden="true"><use href="#i-tags" /></svg> v1.2.0 已发布</a
+            ><svg class="ico" aria-hidden="true"><use href="#i-tags" /></svg> v1.2.1 已发布</a
           >
-          <h1>微信里说过的事，<br /><span>到点提醒你。</span></h1>
+          <h1>消息再多，<br /><span>重要的事别忘了。</span></h1>
           <p>
-            ChatGPT Dot 从微信预览里提取待办，<br class="phone-break" />到时由 ClawBot 私聊提醒你。
+            拾事从微信和 QQ 邮箱里找出待办，<br class="phone-break" />到点通过微信 ClawBot 私聊提醒你。
           </p>
           <div class="actions">
             <a class="btn solid deskcta" href="#install"
@@ -239,7 +246,7 @@
                               ><svg class="ico" aria-hidden="true"><use href="#i-robot" /></svg
                             ></span>
                             <div>
-                              <b>微信 ClawBot</b><small>[微信待办] 待办建议 · 发送海报</small>
+                              <b>微信 ClawBot</b><small>[拾事] 待办建议 · 发送海报</small>
                             </div>
                             <time>14:20</time>
                           </div>
@@ -451,13 +458,13 @@
               id="panel-img"
               width="1224"
               height="1460"
-              alt="微信待办助手主面板，展示模拟的服务连接与待办状态"
+              alt="拾事 Shishi 主面板，展示模拟的服务连接与待办状态"
             />
             <span aria-hidden="true"
               ><svg class="ico" aria-hidden="true"><use href="#i-zoom" /></svg
             ></span>
           </button>
-          <figcaption>v1.2.0 界面 · 模拟数据</figcaption>
+          <figcaption>v1.2.1 界面 · 模拟数据</figcaption>
         </figure>
       </section>
       <section class="install cut" id="install">
@@ -472,8 +479,8 @@
               <div class="download-head">
                 <img loading="lazy" src="assets/logo.svg" alt="" width="64" height="64" />
                 <div>
-                  <h3>微信待办助手</h3>
-                  <div>稳定版 v1.2.0 · 简体中文</div>
+                  <h3>拾事 Shishi</h3>
+                  <div>稳定版 v1.2.1 · 简体中文</div>
                 </div>
               </div>
               <div class="switch" role="tablist" id="platforms" aria-label="安装方式">
@@ -510,7 +517,7 @@
                 <p>打开苹果菜单中的「关于本机」。芯片一栏显示 Apple M 系列时，选择此版本。</p>
                 <a
                   class="btn solid"
-                  href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/wechat-dot-assistant-1.2.0-macos-arm64.zip"
+                  href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.1/wechat-dot-assistant-1.2.1-macos-arm64.zip"
                   data-package="arm64"
                   ><svg class="ico" aria-hidden="true"><use href="#apple" /></svg>下载 Apple 芯片版
                   <span>ZIP</span></a
@@ -518,7 +525,7 @@
                 <p class="small">
                   核对
                   <a
-                    href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/SHA256SUMS"
+                    href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.1/SHA256SUMS"
                     target="_blank"
                     rel="noopener noreferrer"
                     >SHA-256</a
@@ -527,10 +534,10 @@
                 </p>
               </div>
               <div role="tabpanel" class="package" id="package-1" aria-labelledby="cpu-1" hidden>
-                <p>打开苹果菜单中的「关于本机」。处理器一栏显示 Intel时，选择此版本。</p>
+                <p>打开苹果菜单中的「关于本机」。处理器一栏显示 Intel 时，选择此版本。</p>
                 <a
                   class="btn solid"
-                  href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/wechat-dot-assistant-1.2.0-macos-x64.zip"
+                  href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.1/wechat-dot-assistant-1.2.1-macos-x64.zip"
                   data-package="x64"
                   ><svg class="ico" aria-hidden="true"><use href="#apple" /></svg>下载 Intel 版
                   <span>ZIP</span></a
@@ -538,7 +545,7 @@
                 <p class="small">
                   核对
                   <a
-                    href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/SHA256SUMS"
+                    href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.1/SHA256SUMS"
                     target="_blank"
                     rel="noopener noreferrer"
                     >SHA-256</a
@@ -585,7 +592,7 @@
                 ><span>复制 Mac 安装页地址</span></button
               ><a
                 class="release-assets textlink"
-                href="https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.0"
+                href="https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.1"
                 target="_blank"
                 rel="noopener noreferrer"
                 >查看全部安装包</a
@@ -596,7 +603,7 @@
                 <li>
                   <h3>启动服务，配对微信</h3>
                   <p>
-                    打开助手，点「启动服务」和「配对微信」。用自己的微信扫码确认，看到替换已有绑定的提示请先取消。
+                    解压后双击 Install.command。打开「拾事」，启动服务并配对微信。扫码时如提示替换已有绑定，请先取消。
                   </p>
                 </li>
                 <li>
@@ -667,7 +674,7 @@
               </svg>
             </summary>
             <p>
-              助手运行在 Mac 上。手机端只需要微信账号支持 ClawBot，并且能够完成本人配对。不提供
+              拾事运行在 Mac 上。手机端只需要微信账号支持 ClawBot，并且能够完成本人配对。不提供
               Windows 或手机端的独立安装包。
             </p>
           </details>
@@ -707,9 +714,9 @@
               怎样开启 QQ 邮箱提醒？<svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg>
             </summary>
             <p>
-              v1.2.0 起支持，默认关闭。配对 ClawBot、连接 Dot 后，按
+              定时查信默认关闭。配对 ClawBot、连接 Dot 后，按
               <a
-                href="https://github.com/Lv-JY/wechat-dot-assistant/blob/v1.2.0/docs/qqmail.md"
+                href="https://github.com/Lv-JY/wechat-dot-assistant/blob/v1.2.1/docs/qqmail.md"
                 target="_blank"
                 rel="noopener noreferrer"
                 >QQ 邮箱配置指南</a
@@ -723,7 +730,8 @@
               怎样升级或退回旧版？<svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg>
             </summary>
             <p>
-              升级前先停止服务，退出面板并备份原应用，再安装所选版本。配对和待办与应用分开存放。升级后确认权限及服务状态。原有版本仍可在
+              从「微信待办助手」升级到「拾事」时，先停止服务、退出面板并备份旧应用，再运行新版 Install.command。
+              安装器会识别默认位置的旧版。打开「拾事」后核对系统权限并启动服务。待办、配对和 Dot 订阅可以沿用，原插件无需改名。旧版仍可在
               <a
                 href="https://github.com/Lv-JY/wechat-dot-assistant/releases"
                 target="_blank"
@@ -739,8 +747,8 @@
     <footer>
       <div class="wrap">
         <div class="footbar">
-          <a class="brand" href="#top" aria-label="微信待办助手首页"
-            ><img src="assets/logo.svg" width="35" height="35" alt="" />微信待办助手</a
+          <a class="brand" href="#top" aria-label="拾事 Shishi 首页"
+            ><img src="assets/logo.svg" width="35" height="35" alt="" /><span>拾事 <b lang="en">Shishi</b></span></a
           >
           <nav aria-label="项目资源">
             <a
@@ -792,7 +800,7 @@
     <div id="toast" role="status" aria-live="polite"></div>
     <noscript
       >请启用 JavaScript 体验互动演示。也可直接前往
-      <a href="https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.0"
+      <a href="https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.1"
         >GitHub 下载两种 Mac 安装包</a
       >。</noscript
     >

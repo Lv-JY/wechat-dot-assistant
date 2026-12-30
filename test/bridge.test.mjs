@@ -181,6 +181,7 @@ test('group, owner impersonation, bot echo, missing context, old and duplicate m
   }
   w.receive(incoming('a', '验证码是 123456'));
   w.receive(incoming('b', '[微信待办] 提醒'));
+  w.receive(incoming('c', '[拾事] 提醒'));
   assert.equal(db.report().events, 0);
   w.receive(incoming());
   w.receive(incoming());
@@ -327,6 +328,24 @@ test('exact bot echoes are observed locally and never produce another Dot event'
   assert.equal(db.report().macVisible, 1);
   assert.equal(db.report().unverified, 0);
   assert.equal(db.report().out.submitted, 1);
+  assert.equal(db.report().events, 0);
+});
+test('old and new reminder labels match only one send of the right kind', (t) => {
+  const { db } = isolated(t);
+  for (const label of ['拾事', '微信待办']) {
+    const message = label + '测试场景';
+    for (const id of ['chat:' + label, 'notice:' + label]) {
+      db.queue(id, message, now, now);
+      db.claim(now);
+      db.settle(id, 'submitted');
+    }
+    assert.equal(db.observeEcho(message, now), false);
+    assert.equal(db.observeEcho('[' + label + '] 本机查询 · 1/2 · ' + message, now), true);
+    assert.equal(db.observeEcho('[Dot] ' + message, now), false);
+    assert.equal(db.observeEcho('【' + label + '】' + message, now), true);
+    assert.equal(db.observeEcho('[拾事] ' + message, now), false);
+  }
+  assert.equal(db.report().macVisible, 4);
   assert.equal(db.report().events, 0);
 });
 test('a repeated identical notification cannot confirm the wrong send', (t) => {

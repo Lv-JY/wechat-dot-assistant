@@ -1,4 +1,4 @@
-# 贡献指南 · Contributing
+# 拾事 Shishi · 贡献指南 / Contributing
 
 [中文](#中文) · [English](#english)
 

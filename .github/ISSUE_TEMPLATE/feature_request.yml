@@ -1,5 +1,5 @@
 name: "功能建议 / Feature request"
-description: "描述希望解决的问题。Describe a use case and how to verify it."
+description: "希望拾事帮你做什么？What would you like Shishi to do?"
 title: "[Feature] "
 body:
   - type: markdown

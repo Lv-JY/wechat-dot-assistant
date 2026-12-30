@@ -1,11 +1,15 @@
-# 微信待办助手
+# 拾事 Shishi · AI 待办助手
 
-[项目官网](https://lv-jy.github.io/wechat-dot-assistant/) · [English](README.en.md) · [下载 v1.2.0](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.0) · [配置指南](docs/setup.md) · [安全与隐私](SECURITY.md) · [更新日志](CHANGELOG.md)
+[项目官网](https://lv-jy.github.io/wechat-dot-assistant/) · [English](README.en.md) · [下载 v1.2.1](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.1) · [配置指南](docs/setup.md) · [安全与隐私](SECURITY.md) · [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/Lv-JY/wechat-dot-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/Lv-JY/wechat-dot-assistant/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-13775c)](LICENSE)
 
-在 Mac 上把微信会话列表里的新预览交给自己的 ChatGPT Dot 提取待办。你也可以在**本人微信 ClawBot 私聊**里提问、追问、接收提醒，或让 Dot 把 ChatGPT 中的新回答同步过来。助手不会给好友或群聊发消息。
+**消息再多，重要的事别忘了。**
+
+群里有人说「今天四点前把海报发来」。拾事在 Mac 上读取你选定的微信会话预览，交给你的 ChatGPT Dot 找出待办。到下午三点半，你就能在**自己的微信 ClawBot 私聊**里收到提醒。
+
+你也可以在微信里继续追问 Dot，或开启 QQ 邮箱只读筛选。提醒只发给你本人，不会发到好友或群聊。
 
 ![模拟周末读书会的四步演示，依次展示待办提取、连续追问、私聊同步和完成提醒](docs/media/demo-zh.gif)
 
@@ -23,36 +27,38 @@
 | 直接在微信与 Dot 聊天 | 打开「本人连续对话」，向同一个 Dot 发[连续对话说明](docs/dot-chat.txt) |
 | 在微信收到 ChatGPT 里的消息 | 打开「Dot 消息同步」。需要普通回答和追问时，再打开「同时同步普通私聊」 |
 
-**v1.2.0 新增 [QQ 邮箱定时查信](docs/qqmail.md)**。先通过 Codex CLI 授予读信权限，再在「功能设置」中开启。Mac 每 15 分钟检查新邮件，断线后最多补查 7 天。只有匹配的事项类别和时间会交给 Dot。入队 5 分钟仍无决定时，本机会向本人微信补发一条提醒。默认关闭。
+**[QQ 邮箱定时查信](docs/qqmail.md)** 自 v1.2.0 起可用。先通过 Codex CLI 授予读信权限，再在「功能设置」中开启。Mac 每 15 分钟检查新邮件，断线后最多补查 7 天。只有匹配的事项类别和时间会交给 Dot。入队 5 分钟仍无决定时，本机会向本人微信补发一条提醒。默认关闭。
 
 ## 安装
 
+**从「微信待办助手」升级？** v1.2.1 起应用名改为「拾事」。先停止服务并退出旧面板，再运行安装脚本或 `Install.command`。安装器会识别默认位置的旧版。配对、待办和 Dot 订阅可沿用，原插件无需改名或重建。[查看升级说明](docs/setup.md#从微信待办助手升级)
+
 支持 **macOS 13.5 及以上**，提供 Apple 芯片和 Intel 两种安装包。包内已有 Node.js，无需另装编译器。应用界面为中文。
 
-在 Mac 的终端运行下方命令。脚本会识别芯片，下载对应的 ZIP，核对 SHA-256 和应用签名，再安装到 `~/Applications/微信待办助手.app`。它不会请求管理员权限或添加登录项。
+在 Mac 的终端运行下方命令。脚本会识别芯片，下载对应的 ZIP，核对 SHA-256 和应用签名，再安装到 `~/Applications/拾事.app`。它不会请求管理员权限或添加登录项。
 
 ```sh
 curl -fsSL --retry 3 https://raw.githubusercontent.com/Lv-JY/wechat-dot-assistant/main/install.sh | /bin/bash
 ```
 
-[主分支安装脚本](install.sh)会在同一次运行中尝试续传中断的 ZIP。连续 5 次没有新进展或累计尝试 12 次后停止。需要固定版本时，可下载[内置安装包校验值的 v1.2.0 脚本](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/install.sh)。
+[主分支安装脚本](install.sh)会在同一次运行中尝试续传中断的 ZIP。连续 5 次没有新进展或累计尝试 12 次后停止。需要固定版本时，可下载[内置安装包校验值的 v1.2.1 脚本](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.1/install.sh)。
 
-也可以手动下载 [Apple 芯片版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/wechat-dot-assistant-1.2.0-macos-arm64.zip) / [Intel 版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/wechat-dot-assistant-1.2.0-macos-x64.zip)，对照 [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/SHA256SUMS) 验证后解压，双击 `Install.command`。
+也可以手动下载 [Apple 芯片版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.1/wechat-dot-assistant-1.2.1-macos-arm64.zip) / [Intel 版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.1/wechat-dot-assistant-1.2.1-macos-x64.zip)，对照 [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.1/SHA256SUMS) 验证后解压，双击 `Install.command`。
 
-> 应用使用本地签名，未经 Apple 公证。若系统拦截，请先核对下载来源，或按[源码指南](docs/setup.md)自行构建。升级前请停掉服务并退出旧面板，装好后重新启动。配对和本机数据单独保存，升级不会自动开启新权限。
+> 应用使用本地签名，未经 Apple 公证。若系统拦截，请先核对下载来源，或按[源码指南](docs/setup.md)自行构建。安装后请在新面板启动服务。升级不会自动开启新权限。
 
 ## 第一次使用
 
 **只在 ClawBot 聊天和接收 Dot 主动推送，可跳过窗口授权。** 需要读取预览时，点首页的[权限引导](docs/setup.md#系统权限引导)，按需授权微信和 ChatGPT。升级后若 macOS 再次询问，请核对当前安装的应用。
 
-1. **本机试读**。登录 Mac 微信并显示会话列表，打开「微信待办助手」，点「启动服务」。需要权限时，点「权限引导 → 打开系统设置」。macOS 27.3 起可只选微信。使用指定 Dot 备用读取或 Codex 窗口查询时，再按需选 ChatGPT。首帧只建立基准。给自己的文件传输助手发一条 `WXD-TEST-A`，观察「测试标记」是否增加。
+1. **本机试读**。登录 Mac 微信并显示会话列表，打开「拾事」，点「启动服务」。需要权限时，点「权限引导 → 打开系统设置」。macOS 27.3 起可只选微信。使用指定 Dot 备用读取或 Codex 窗口查询时，再按需选 ChatGPT。首帧只建立基准。给自己的文件传输助手发一条 `WXD-TEST-A`，观察「测试标记」是否增加。
 2. **配对微信**。点「配对微信」，在本机网页显示二维码，用自己的微信扫码。在 ClawBot 私聊发 `/ping`。如果微信提示会替换已有绑定，请先取消，避免两个程序同时收取同一个账号的消息。
 3. **连接已有的 Dot**。先确认账号可用自定义 MCP、私人隧道和 [MCP Events](https://developers.openai.com/plugins/build/mcp-events)。用 `brew install openai/tools/tunnel-client` 安装官方客户端。按[隧道说明](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)创建私人专用隧道和仅有 Tunnels Use 权限的运行密钥。在「更多操作 → 配置或更换隧道密钥」保存，重启服务。
-4. **确认订阅**。在 [ChatGPT 插件](https://chatgpt.com/plugins) 添加自定义 MCP 服务器，命名为「微信待办助手」，选择本人专用隧道并连接。用面板复制[订阅说明](docs/dot-instructions.txt)，发给自己的 Dot，核对并确认。等面板显示「订阅有效」，再用「插入一条模拟事件」验证。该样本应被跳过。
+4. **确认订阅**。在 [ChatGPT 插件](https://chatgpt.com/plugins) 添加自定义 MCP 服务器，命名为「拾事」，选择本人专用隧道并连接。用面板复制[订阅说明](docs/dot-instructions.txt)，发给自己的 Dot，核对并确认。等面板显示「订阅有效」，再用「插入一条模拟事件」验证。该样本应被跳过。
 5. **选择范围**。要分析普通会话，建议先只允许一个测试会话。下面的命令会覆盖现有允许名单再重启服务。每次请列出全部需要允许的名称，名称可能留在终端历史中。面板的「微信会话预览」开关可放开至所有通过过滤的可见会话。
 
 ```sh
-wxd="$HOME/Applications/微信待办助手.app/Contents/Resources/service/wxd"
+wxd="$HOME/Applications/拾事.app/Contents/Resources/service/wxd"
 "$wxd" scope allow "示例读书会"
 "$wxd" restart
 "$wxd" status
@@ -107,7 +113,7 @@ wxd="$HOME/Applications/微信待办助手.app/Contents/Resources/service/wxd"
 
 ## 面板预览
 
-下图展示 v1.2.0 的运行状态和部分设置，所有数据均为模拟。另可查看[系统权限引导截图](docs/media/permissions.png)。
+下图展示 v1.2.1 的运行状态和部分设置，所有数据均为模拟。另可查看[系统权限引导截图](docs/media/permissions.png)。
 
 | 运行状态 | 功能设置 |
 | --- | --- |

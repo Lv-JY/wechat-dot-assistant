@@ -11,5 +11,5 @@ if [[ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" == 1 ]]; then arch=ar
 bash scripts/build.sh "$arch"
 dir="$(mktemp -d "$PWD/.build/install.XXXXXXXX")"
 trap 'rm -rf -- "$dir"' EXIT
-bash scripts/bundle.sh "$dir/微信待办助手.app" .build
-bash install.sh --bundle "$dir/微信待办助手.app" --no-open
+bash scripts/bundle.sh "$dir/拾事.app" .build
+bash install.sh --bundle "$dir/拾事.app" --no-open

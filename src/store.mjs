@@ -591,16 +591,12 @@ export class Store extends InboxConnection {
   observeEcho(body, now = Date.now()) {
     const compact = (s) => s.normalize('NFKC').replace(/[\s\p{Cf}\[\]【】]/gu, '');
     const raw = compact(body);
-    const prefix = raw.startsWith('Dot')
-      ? 'Dot'
-      : raw.startsWith('微信待办本机查询·')
-        ? '微信待办本机查询·'
-        : '微信待办';
-    if (!raw.startsWith(prefix)) return false;
-    const text =
-      prefix !== '微信待办'
-        ? raw.slice(prefix.length).replace(/^\d+\/\d+·/u, '')
-        : raw.slice(prefix.length);
+    // A reply submitted before upgrading can surface under the previous name.
+    const prefix = raw.match(/^(?:Dot|(?:拾事|微信待办)(?:本机查询·)?)/u)?.[0];
+    if (!prefix) return false;
+    const chat = prefix === 'Dot' || prefix.endsWith('本机查询·');
+    const rest = raw.slice(prefix.length);
+    const text = chat ? rest.replace(/^\d+\/\d+·/u, '') : rest;
     if (!text) return false;
     const recent = this.all(
       "SELECT id,body,seen FROM outgoing WHERE attempted>=? AND attempted<=? AND status IN ('sending','submitted','accepted','uncertain') ORDER BY attempted DESC LIMIT 51",
@@ -610,7 +606,7 @@ export class Store extends InboxConnection {
     if (recent.length > 50) return false;
     const matches = recent.filter(
       (r) =>
-        r.id.startsWith('chat:') === (prefix !== '微信待办') &&
+        r.id.startsWith('chat:') === chat &&
         compact(this.home.unpack('out:' + r.id, r.body).text) === text,
     );
     if (matches.length !== 1 || matches[0].seen != null) return false;
