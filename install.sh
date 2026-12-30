@@ -90,10 +90,16 @@ get_archive() {
   download="$(mktemp -d "${TMPDIR:-/tmp}/wxd-download.XXXXXXXX")"
   local file="wechat-dot-assistant-$version-macos-$cpu.zip"
   local asset='' alternate=''
-  # Public v1.1.0 release metadata. The packager supplies its own SHA for
+  # Public release metadata. The packager supplies its own SHA for
   # freshly built local archives. New releases never inherit these pins.
   if [[ -z "$expected" ]]; then
     case "$version/$cpu" in
+      1.2.0/arm64)
+        asset=969627231
+        expected='5f4978b3cf9a984b1a274bea5c5d6ed153c6670bf8b587e23cfd6db89c9850db' ;;
+      1.2.0/x64)
+        asset=969627224
+        expected='81b9ec90738caee5520e383dec411772f6eb945769df6970d3cef0249af651bc' ;;
       1.1.0/arm64)
         asset=934104995
         expected='8f491ba1c63580ff8497c3db70fe3f28349b0d79e37e1328fd24c7b26bb266fb' ;;
