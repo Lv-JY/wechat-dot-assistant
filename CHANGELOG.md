@@ -1,24 +1,30 @@
 # 更新日志 · Changelog
 
-## 尚未发布 · Unreleased
+## 1.2.0 · 2026-12-30
 
+[正式版下载](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.0) · [项目官网](https://lv-jy.github.io/wechat-dot-assistant/) · [Release notes](docs/releases/v1.2.0.md)
+
+- 新增独立的[项目网页](website/README.md)，提供四个互动演示、分架构下载和常见问题。
+- 新增可选的 [QQ 邮箱只读检查](docs/qqmail.md)。支持手动预览与每 15 分钟检查新邮件。重要通知不增加待办。5 分钟仍无决定时，本机只补发一次。面板可开关和查看进度。
+- 调整隧道长轮询和超时余量。持续故障时退避重连，恢复后提前重试尚未投递的临时失败事件。
 - 面板新增[系统权限引导](docs/setup.md#系统权限引导)。可直接打开设置、定位当前助手并复查。macOS 27.3 起分别检查微信和 ChatGPT，支持只请求访问指定 App。
-
 - 新增可回退的[双向私聊](docs/private-relay.md)。配对本人消息先入队，项目资料按需附加。支持长文分段、主动更新后的追问、逐条补发核对和双向投递统计。
 - 本人私聊支持自然询问 Codex 项目和五分钟内的连续追问。可分别授权读取近期助手更新和锁屏时的带时间记录。已有 Dot 优先回复，超时按同一次查询补答。
 - 新增可选的本人私聊扩展，保留普通链接、金额和实验数字。预览和待办筛选不变。
 - 面板按原因显示列表未读取次数，分开统计机器人私聊、项目查询和本机补答。
 
+- Added a [public website](https://lv-jy.github.io/wechat-dot-assistant/) with interactive demos, architecture-specific downloads and installation guidance.
+- Added opt-in [QQ Mail checks](docs/qqmail.md#english-quick-start), a 15-minute polling interval, an owner-only fallback after five minutes and a dashboard. Important notices do not create tasks. Improved tunnel recovery and transient retry handling.
 - Added in-app permission guidance, a System Settings shortcut, Finder reveal and automatic rechecks. On macOS 27.3 and later, WeChat and ChatGPT access can be checked and requested separately.
 - Added a reversible owner relay for text and voice transcripts, recent Dot context, ordered long replies, one-to-one fallback matching and separate delivery counters.
 - Added natural project questions, five-minute follow-ups and separate opt-ins for recent assistant updates and timestamped records while locked. The original Dot replies first, with one local timeout response when needed.
 - Added an owner-only option for ordinary URLs, amounts and measurements. Preview and task filters are unchanged.
 - Separated sidebar polling reasons from private chat, project query and local fallback counters.
 
-## 主分支安装脚本 · Main branch installer
+### 下载与升级 · Installation
 
-- 固定 v1.1.0 两个公开安装包的校验值与 GitHub 备用下载地址。续传仍有进展时可继续重试，连续 5 次无新进展或总计达到 12 次时停止。两个已发布版本的文件保持原样。
-- Pinned both v1.1.0 archive checksums and alternate GitHub download URLs. Interrupted downloads can keep going while new bytes arrive, up to 5 consecutive attempts without progress or 12 attempts overall. Both published releases retain their original files.
+- 同一次下载安装包时，续传有进展就继续重试。连续 5 次无新进展或总计尝试 12 次时停止。保留原版 v1.0.0 与 v1.1.0 下载。
+- Interrupted downloads can resume in the same run. The installer stops after 5 consecutive attempts without progress or 12 attempts overall. All v1.0.0 and v1.1.0 release files are unchanged.
 
 ## 1.1.0 · 2026-12-24
 

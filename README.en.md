@@ -1,6 +1,6 @@
 # WeChat Dot Assistant
 
-[简体中文](README.md) · [Download v1.1.0](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.1.0) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+[Website](https://lv-jy.github.io/wechat-dot-assistant/) · [简体中文](README.md) · [Download v1.2.0](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.0) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 [![CI](https://github.com/Lv-JY/wechat-dot-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/Lv-JY/wechat-dot-assistant/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-13775c)](LICENSE)
@@ -10,6 +10,8 @@ Turn a new preview in the Mac WeChat sidebar into a task with your own ChatGPT D
 ![A simulated book club chat shows task extraction, a follow-up, a synced Dot reply and a completed reminder](docs/media/demo-en.gif)
 
 *The demo uses fictional messages and compresses time. A poster due at 16:00 gets a reminder at 15:30.*
+
+Try [four interactive demos](https://lv-jy.github.io/wechat-dot-assistant/#demo) in Chinese with fictional messages, or follow the [website guide](website/README.md) to run them locally. No sign-in or WeChat connection is required for the demos.
 
 ## Choose what to enable
 
@@ -21,6 +23,8 @@ Turn a new preview in the Mac WeChat sidebar into a task with your own ChatGPT D
 | Talk to Dot in WeChat | Enable 本人连续对话 and send the [conversation instructions](docs/dot-chat.txt) to that same Dot. |
 | Get ChatGPT updates in WeChat | Enable Dot 消息同步. To include answers and follow-ups, also enable 同时同步普通私聊. |
 
+**New in v1.2.0** — [QQ Mail screening](docs/qqmail.md#english-quick-start) checks new inbox messages every 15 minutes after you grant read-only access through the Codex CLI and enable it in the panel. Catch-up covers up to seven days. Dot receives only fixed labels and times. If Dot has not decided after five minutes, the Mac queues one alert to your paired account. This feature is off by default.
+
 ## Install
 
 Requires **macOS 13.5 or later**. Both Apple silicon and Intel packages include Node.js. No compiler is required for these packages. The app and bundled prompts use Simplified Chinese. The steps below identify the controls by their on-screen labels.
@@ -31,15 +35,15 @@ Run this command in Terminal on your Mac. The installer selects your processor, 
 curl -fsSL --retry 3 https://raw.githubusercontent.com/Lv-JY/wechat-dot-assistant/main/install.sh | /bin/bash
 ```
 
-The [main branch installer](install.sh) tries to resume interrupted ZIP downloads within the same run, alternating between two GitHub endpoints. It stops after 5 consecutive attempts without new progress or 12 attempts in total. Temporary files are removed on exit. The [original v1.1.0 installer](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/install.sh) is pinned to the release and makes at most 5 attempts.
+The [main branch installer](install.sh) can resume an interrupted ZIP download within the same run. It stops after five consecutive attempts without progress or 12 attempts in total. The [versioned v1.2.0 installer](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/install.sh) includes both archive checksums.
 
-For manual installation, download the [Apple silicon ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/wechat-dot-assistant-1.1.0-macos-arm64.zip) or [Intel ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/wechat-dot-assistant-1.1.0-macos-x64.zip), check it against [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/SHA256SUMS), extract it and double-click `Install.command`.
+For manual installation, download the [Apple silicon ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/wechat-dot-assistant-1.2.0-macos-arm64.zip) or [Intel ZIP](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/wechat-dot-assistant-1.2.0-macos-x64.zip), check it against [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/SHA256SUMS), extract it and double-click `Install.command`.
 
 > The app uses an ad hoc signature. Apple has not notarized it. If macOS blocks it, verify the source or follow the [source build instructions](CONTRIBUTING.md). Before upgrading, stop the service and quit the old panel. Start the service again after installation. Pairing and preferences live outside the app. Upgrading preserves preferences. macOS may ask you to review app access again.
 
 ## Connect your account
 
-**ClawBot chat and tool-based Dot notifications work without window access.** The main branch adds 权限引导 (Permission guide) to the panel. The published v1.1.0 app requires manual setup. On [macOS 27.3 or later](https://support.apple.com/149699), open System Settings → Privacy & Security → System & App Protection Override, then use + → Recent Requests → 微信待办助手 → Choose Apps. Select WeChat for conversation previews. Add ChatGPT only for the optional Dot window fallback or Codex sidebar checks. Keep system protection enabled. [See the guide screenshot](docs/media/permissions.png).
+**ClawBot chat and tool-based Dot notifications work without window access.** For preview access, open 权限引导 (Permission guide) in the panel. On [macOS 27.3 or later](https://support.apple.com/149699), open System Settings → Privacy & Security → System & App Protection Override, then use + → Recent Requests → 微信待办助手 → Choose Apps. Select WeChat for conversation previews. Add ChatGPT only for the optional Dot window fallback or Codex sidebar checks. Keep system protection enabled. [See the guide screenshot](docs/media/permissions.png).
 
 1. **Test the local reader.** Sign in to WeChat for Mac and show the chat list. Launch 微信待办助手 and select 启动服务 (Start service). Use 权限引导 → 打开系统设置 to review access. Earlier systems may show a single Accessibility control for the launching app. If you are uncomfortable with that scope, skip it. The first sample establishes a baseline. Send `WXD-TEST-A` from your phone to your own File Transfer chat and check whether 测试标记 (test markers) increases.
 2. **Pair WeChat.** Select 配对微信 (Pair WeChat). Scan the QR code on the local page with your own account, then send `/ping` in your ClawBot chat. Cancel if WeChat warns that pairing would replace another integration. Two clients should never compete for the same inbox.
@@ -87,9 +91,9 @@ Locks, closed windows, layout changes and delays can cause missed, partial or du
 
 Private conversation mode can include up to eight completed turns from the last 24 hours of the same WeChat topic. Cross-channel continuity depends on [Dot’s available context and memory](https://learn.chatgpt.com/docs/dots/tasks-and-memory). Text and voice transcripts supplied by WeChat are supported. Files and images are never downloaded. Reminders display Beijing time (UTC+8).
 
-### New on the main branch
+### Two-way chat and Codex project updates
 
-These options require a source build and are off by default. The published v1.1.0 downloads remain unchanged.
+Enable each option in 功能设置 (Feature settings) on your Mac. These options are off by default.
 
 - **[Two-way private chat](docs/private-relay.md)** forwards owner text and WeChat voice transcripts to your existing Dot. Replies and new Dot notifications return to your paired ClawBot in ordered segments. Attachments are described by type only. Enable 本人私聊扩展 and 完整私聊同步 first, then 双向私聊. Turn off the last switch to return to the original behavior without losing your tasks or subscription.
 - **Extended owner chat** accepts ordinary URLs, amounts, years and experiment metrics in direct text questions and replies. The Mac attempts to mask credentials. Preview and task filters remain unchanged.
@@ -103,7 +107,7 @@ Sidebar checks and bot messages are counted separately. A lock pauses preview re
 
 ## Control panel
 
-The screenshots show the main branch with simulated data. See also the [permission guide](docs/media/permissions.png).
+These v1.2.0 screenshots show simulated service activity and a selection of settings. See also the [permission guide](docs/media/permissions.png).
 
 | Service status | Feature settings |
 | --- | --- |

@@ -1,6 +1,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
+import { lstatSync } from 'node:fs';
 import { category } from './privacy.mjs';
+import { canShowMail, mailDecision, finishMail } from './mail.mjs';
 import { scheduleLabel } from './schedule.mjs';
 import {
   chatScope,
@@ -39,33 +41,19 @@ function parseTime(value, now) {
   return t;
 }
 
-export class Store {
-  constructor(home) {
+// A one-shot importer must not run service startup, migrate tables, recover
+// in-flight messages, or start another ClawBot consumer.
+export class InboxConnection {
+  constructor(home, { create = false, readOnly = false } = {}) {
     this.home = home;
-    this.db = new DatabaseSync(join(home.root, 'inbox.sqlite'));
-    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON; PRAGMA busy_timeout=3000;');
-    this.db.exec(
-      [
-        'CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY,v BLOB NOT NULL)',
-        'CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY,kind TEXT NOT NULL,t INTEGER NOT NULL,data BLOB NOT NULL,next INTEGER,attempt INTEGER DEFAULT 0,delivered INTEGER,decision TEXT)',
-        'CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY,source TEXT UNIQUE,tag TEXT,created INTEGER,title BLOB NOT NULL,due INTEGER,closed INTEGER)',
-        'CREATE TABLE IF NOT EXISTS outgoing (id TEXT PRIMARY KEY,task TEXT,at INTEGER,created INTEGER,body BLOB NOT NULL,status TEXT NOT NULL)',
-        'CREATE INDEX IF NOT EXISTS ix_events ON events(next,delivered)',
-        'CREATE INDEX IF NOT EXISTS ix_outgoing ON outgoing(status,at)',
-      ].join(';\n'),
-    );
-    if (!this.all('PRAGMA table_info(events)').some((col) => col.name === 'chat'))
-      this.db.exec('ALTER TABLE events ADD COLUMN chat TEXT');
-    this.db.exec('CREATE INDEX IF NOT EXISTS ix_chat ON events(chat,t) WHERE chat IS NOT NULL');
-    const columns = this.all('PRAGMA table_info(outgoing)').map((x) => x.name);
-    if (!columns.includes('attempted'))
-      this.db.exec('ALTER TABLE outgoing ADD COLUMN attempted INTEGER');
-    if (!columns.includes('seen')) this.db.exec('ALTER TABLE outgoing ADD COLUMN seen INTEGER');
-    // A crash after transmission has ambiguous delivery. Do not repeat it.
-    this.db.exec("UPDATE outgoing SET status='uncertain' WHERE status='sending'");
-    initRelay(this);
-    this.projectReplies = new ProjectReplies(this);
-    this.projectReplies.restore();
+    const path = join(home.root, 'inbox.sqlite');
+    if (!create) {
+      const st = lstatSync(path);
+      if (!st.isFile() || st.uid !== process.getuid() || st.mode & 0o077)
+        throw Error('unsafe_inbox');
+    }
+    this.db = new DatabaseSync(path, { readOnly });
+    this.db.exec('PRAGMA busy_timeout=3000;');
   }
   run(sql, ...params) {
     return this.db.prepare(sql).run(...params);
@@ -108,6 +96,50 @@ export class Store {
     const row = this.one('SELECT v FROM settings WHERE k=?', k);
     return row ? this.home.unpack('db:' + k, row.v) : null;
   }
+  insertEvent(id, kind, data, t, chat = null) {
+    const r = this.run(
+      'INSERT OR IGNORE INTO events(id,kind,t,data,next,chat) VALUES (?,?,?,?,?,?)',
+      id,
+      kind,
+      t,
+      this.home.pack('evt:' + id, data),
+      t,
+      chat,
+    );
+    return r.changes ? id : null;
+  }
+  close() {
+    this.db.close();
+  }
+}
+
+export class Store extends InboxConnection {
+  constructor(home) {
+    super(home, { create: true });
+    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;');
+    this.db.exec(
+      [
+        'CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY,v BLOB NOT NULL)',
+        'CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY,kind TEXT NOT NULL,t INTEGER NOT NULL,data BLOB NOT NULL,next INTEGER,attempt INTEGER DEFAULT 0,delivered INTEGER,decision TEXT)',
+        'CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY,source TEXT UNIQUE,tag TEXT,created INTEGER,title BLOB NOT NULL,due INTEGER,closed INTEGER)',
+        'CREATE TABLE IF NOT EXISTS outgoing (id TEXT PRIMARY KEY,task TEXT,at INTEGER,created INTEGER,body BLOB NOT NULL,status TEXT NOT NULL)',
+        'CREATE INDEX IF NOT EXISTS ix_events ON events(next,delivered)',
+        'CREATE INDEX IF NOT EXISTS ix_outgoing ON outgoing(status,at)',
+      ].join(';\n'),
+    );
+    if (!this.all('PRAGMA table_info(events)').some((col) => col.name === 'chat'))
+      this.db.exec('ALTER TABLE events ADD COLUMN chat TEXT');
+    this.db.exec('CREATE INDEX IF NOT EXISTS ix_chat ON events(chat,t) WHERE chat IS NOT NULL');
+    const columns = this.all('PRAGMA table_info(outgoing)').map((x) => x.name);
+    if (!columns.includes('attempted'))
+      this.db.exec('ALTER TABLE outgoing ADD COLUMN attempted INTEGER');
+    if (!columns.includes('seen')) this.db.exec('ALTER TABLE outgoing ADD COLUMN seen INTEGER');
+    // A crash after transmission has ambiguous delivery. Do not repeat it.
+    this.db.exec("UPDATE outgoing SET status='uncertain' WHERE status='sending'");
+    initRelay(this);
+    this.projectReplies = new ProjectReplies(this);
+    this.projectReplies.restore();
+  }
   makeEvent(kind, unique, data, t = Date.now(), chat = null, snapshot = null) {
     const id = 'ev_' + this.home.digest(kind + ':' + unique).slice(0, 32);
     // A redelivered iLink message must not trigger another read of the desktop.
@@ -121,18 +153,10 @@ export class Store {
         data = { ...data, projects, ...(personal ? { personal } : {}) };
       }
     }
-    const r = this.run(
-      'INSERT OR IGNORE INTO events(id,kind,t,data,next,chat) VALUES (?,?,?,?,?,?)',
-      id,
-      kind,
-      t,
-      this.home.pack('evt:' + id, data),
-      t,
-      chat,
-    );
-    if (r.changes && kind === 'owner' && data.projects)
+    const inserted = this.insertEvent(id, kind, data, t, chat);
+    if (inserted && kind === 'owner' && data.projects)
       this.projectReplies.track(id, t, data.projects.report);
-    return r.changes ? id : null;
+    return inserted;
   }
   addPreview(e) {
     if (category({ name: e.name, body: e.text }) !== 'eligible') return null;
@@ -250,10 +274,16 @@ export class Store {
       const scope = chatScope(this.home);
       if (!scope || !event.chat.startsWith(scope + '.')) throw Error('chat_disabled');
     }
-    const { context, projects, personal, relay, ...payload } = this.home.unpack(
+    const { context, projects, personal, relay, _mail, ...payload } = this.home.unpack(
       'evt:' + id,
       event.data,
     );
+    if (_mail && event.decision) return { id, kind: event.kind, status: event.decision };
+    if (_mail && !canShowMail(this, _mail, now))
+      return { id, kind: event.kind, status: 'cancelled' };
+    if (_mail?.notice)
+      payload.mailGuidance =
+        '本人已开启重要邮件提醒。请以 task 和 confirm 提交查看通知的建议，不填时间。本机仅提醒一次，不生成待办。不要另行调用同步。';
     if (relay) {
       if (relay !== relayKey(this.home) || event.chat !== chatTopic(this, chatScope(this.home)))
         return { id, kind: event.kind, status: 'cancelled' };
@@ -277,7 +307,18 @@ export class Store {
       ...payload,
     };
   }
-  queue(id, text, when, now, task = null, context = null, projectGuard, personalProof, relayGuard) {
+  queue(
+    id,
+    text,
+    when,
+    now,
+    task = null,
+    context = null,
+    projectGuard,
+    personalProof,
+    relayGuard,
+    mailGuard,
+  ) {
     if (
       relayGuard &&
       (relayGuard.key !== relayKey(this.home) ||
@@ -297,9 +338,19 @@ export class Store {
       task,
       when,
       now,
-      this.home.pack('out:' + id, { text, context, projectGuard, personalProof, relayGuard }),
+      this.home.pack('out:' + id, {
+        text,
+        context,
+        projectGuard,
+        personalProof,
+        relayGuard,
+        mailGuard,
+      }),
       'queued',
     );
+  }
+  queueReminder(id, text, when, now, { task = null, context = null, mailGuard } = {}) {
+    this.queue(id, text, when, now, task, context, undefined, undefined, undefined, mailGuard);
   }
   pending(now = Date.now()) {
     return this.all(
@@ -333,9 +384,21 @@ export class Store {
       if (!owner && !['task', 'skip'].includes(action)) throw Error('untrusted_preview');
       if (owner && action === 'skip') throw Error('reply_required');
       let result = { status: action };
-      const original = owner
-        ? this.home.unpack('evt:' + id, this.one('SELECT data FROM events WHERE id=?', id).data)
-        : null;
+      const original =
+        owner || ev.source === 'QQ邮箱'
+          ? this.home.unpack('evt:' + id, this.one('SELECT data FROM events WHERE id=?', id).data)
+          : null;
+      const meta = original?._mail;
+      const guard = meta?.epoch ? { owner: meta.owner, epoch: meta.epoch } : undefined;
+      if (meta?.notice && action === 'task') {
+        this.queueReminder('ack:' + id, '重要通知 · QQ邮箱\n' + ev.preview, now, now, {
+          mailGuard: guard,
+        });
+        this.run("UPDATE events SET decision='notice',next=NULL WHERE id=?", id);
+        finishMail(this, id, meta, 'notice');
+        return { status: 'notice' };
+      }
+      input = mailDecision(meta, input, now);
       if ((original?.projects || ev.format?.replyOnly) && action !== 'reply')
         throw Error('reply_required');
       const context = original?.context ?? null;
@@ -375,12 +438,12 @@ export class Store {
             due,
           );
           if (scheduled) {
-            this.queue(
+            this.queueReminder(
               'due:' + taskId,
               '到时提醒 · ' + title + (due ? '\n' + scheduleLabel(due, null) : ''),
               scheduled,
               now,
-              taskId,
+              { task: taskId, mailGuard: guard ? { owner: guard.owner } : undefined },
             );
           }
         }
@@ -403,7 +466,11 @@ export class Store {
                 ev.source +
                 (ev.truncated || ev.possibleMissing ? '（预览可能不完整）' : '')
               : '');
-          this.queue('ack:' + id, note, now, now, taskId, context);
+          this.queueReminder('ack:' + id, note, now, now, {
+            task: taskId,
+            context,
+            mailGuard: guard,
+          });
         }
         result = {
           status: 'task',
@@ -450,6 +517,7 @@ export class Store {
         );
       }
       this.run('UPDATE events SET decision=?,next=NULL WHERE id=?', action, id);
+      finishMail(this, id, meta, action);
       return result;
     });
   }
@@ -478,14 +546,30 @@ export class Store {
   }
   delivery(ev, outcome, now = Date.now()) {
     if (outcome === 'ok') {
-      this.run('UPDATE events SET delivered=?,next=NULL WHERE id=?', now, ev.id);
+      this.run(
+        'UPDATE events SET delivered=?,next=NULL WHERE id=? AND delivered IS NULL AND decision IS NULL',
+        now,
+        ev.id,
+      );
     } else {
       const next =
         outcome === 'permanent' || ev.attempt >= 17
           ? null
           : now + Math.min(3600000, 3000 * 2 ** ev.attempt);
-      this.run('UPDATE events SET attempt=attempt+1,next=? WHERE id=?', next, ev.id);
+      this.run(
+        'UPDATE events SET attempt=attempt+1,next=? WHERE id=? AND delivered IS NULL AND decision IS NULL',
+        next,
+        ev.id,
+      );
     }
+  }
+  resumeDelivery(now = Date.now()) {
+    this.run(
+      'UPDATE events SET next=? WHERE next>? AND delivered IS NULL AND decision IS NULL AND attempt BETWEEN 1 AND 17 AND t>?',
+      now,
+      now,
+      now - day,
+    );
   }
   claim(now = Date.now()) {
     return this.tx(() => {
@@ -578,8 +662,5 @@ export class Store {
         ]),
       ),
     };
-  }
-  close() {
-    this.db.close();
   }
 }

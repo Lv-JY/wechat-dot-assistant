@@ -10,6 +10,7 @@ import { Observer } from './observer.mjs';
 import { Events } from './events.mjs';
 import { Mcp } from './mcp.mjs';
 import { Store } from './store.mjs';
+import { MailMonitor, reconcileMail } from '../scripts/qqmail/monitor.mjs';
 import { Weixin } from './ilink.mjs';
 import { Tunnel } from './tunnel.mjs';
 import { noticeState } from './notices.mjs';
@@ -63,6 +64,7 @@ export class Service {
       Buffer.from(home.digest('observer-v1'), 'hex'),
     );
     this.db = new Store(home);
+    this.mail = new MailMonitor(this.db);
     this.activity = new DotActivity(this.db);
     this.events = new Events(this.db);
     this.bot = this.createBot();
@@ -105,6 +107,7 @@ export class Service {
       },
       tunnel: this.tunnel.state,
       dotSync: noticeState(this.db),
+      tunnelReconnects: this.tunnel.reconnects,
       activity: this.activity.status(),
       chat: chatState(this.db),
       relay: relayState(this.db),
@@ -130,7 +133,10 @@ export class Service {
     };
   }
   snapshot() {
-    atomicWrite(this.output, JSON.stringify(this.status(), null, 2) + '\n');
+    atomicWrite(
+      this.output,
+      JSON.stringify({ ...this.status(), mail: this.mail.status() }, null, 2) + '\n',
+    );
   }
   frame(frame) {
     const events = this.obs.observe(
@@ -190,6 +196,7 @@ export class Service {
     this.active.add(work);
   }
   async start() {
+    reconcileMail(this.db);
     this.db.prune();
     const endpoint = await this.mcp.open();
     this.tunnel.start(endpoint, this.mcp.token);
@@ -202,7 +209,17 @@ export class Service {
           this.bot = this.createBot();
           this.track(this.bot.run());
         }
-        if (this.tunnel.state === 'ready') this.track(this.events.flush());
+        try {
+          const check = this.mail.tick();
+          if (check) this.track(check);
+        } catch {
+          this.count.storageErrors++;
+        }
+        if (this.tunnel.state === 'ready') {
+          if (this.lastTunnel && this.lastTunnel !== 'ready') this.db.resumeDelivery();
+          this.track(this.events.flush());
+        }
+        this.lastTunnel = this.tunnel.state;
         try {
           this.db.projectReplies.tick();
         } catch {
@@ -220,7 +237,12 @@ export class Service {
         this.snapshot();
       }, 4000),
     );
-    this.loops.push(setInterval(() => this.db.prune(), 60000));
+    this.loops.push(
+      setInterval(() => {
+        reconcileMail(this.db);
+        this.db.prune();
+      }, 60000),
+    );
   }
   async close() {
     if (this.stopped) return;
@@ -230,6 +252,7 @@ export class Service {
     this.reader?.kill('SIGTERM');
     this.tunnel.stop();
     this.bot.stop();
+    this.mail.stop();
     this.mcp.close();
     await Promise.allSettled([...this.active]);
     this.snapshot();

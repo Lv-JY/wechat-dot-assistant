@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#050606" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="在 Mac 上用 ChatGPT Dot 从微信会话预览和 QQ 邮箱中筛选待办，通过 ClawBot 提醒自己。体验互动演示，下载 Apple 芯片或 Intel 版微信待办助手。"
+    />
+    <meta property="og:title" content="微信待办助手 · 把微信消息变成到时提醒" />
+    <meta
+      property="og:description"
+      content="在 Mac 上运行，提醒只发给配对的本人。支持 Apple 芯片和 Intel。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://lv-jy.github.io/wechat-dot-assistant/" />
+    <link rel="canonical" href="https://lv-jy.github.io/wechat-dot-assistant/" />
+    <title>微信待办助手 · 微信里说过的事，到点提醒你</title>
+    <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+    <link rel="preload" href="assets/tide.svg" as="image" fetchpriority="high" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="main.js" defer></script>
+  </head>
+  <body id="top">
+    <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <symbol id="github" viewBox="0 0 24 24">
+          <path
+            fill="currentColor"
+            stroke="none"
+            d="M12 .65A11.65 11.65 0 0 0 8.32 23.34c.59.1.8-.26.8-.57v-2.2c-3.25.71-3.93-1.37-3.93-1.37-.53-1.34-1.3-1.7-1.3-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.79 2.74 1.27 3.4.97.1-.75.4-1.27.74-1.56-2.6-.3-5.33-1.3-5.33-5.76 0-1.28.45-2.32 1.19-3.14-.12-.29-.52-1.49.11-3.1 0 0 .98-.31 3.22 1.2a11.25 11.25 0 0 1 5.84 0c2.24-1.51 3.22-1.2 3.22-1.2.64 1.61.25 2.81.13 3.1.74.82 1.19 1.86 1.19 3.14 0 4.47-2.74 5.46-5.35 5.75.42.37.79 1.08.79 2.19v3.19c0 .31.21.67.8.56A11.65 11.65 0 0 0 12 .65"
+          />
+        </symbol>
+        <symbol id="apple" viewBox="0 0 24 24">
+          <path
+            stroke="none"
+            fill="currentColor"
+            d="M17.38 1c.1 1.27-.43 2.57-1.17 3.48-.8.98-2.1 1.72-3.36 1.63-.16-1.24.45-2.56 1.18-3.4.82-.97 2.2-1.66 3.35-1.71Zm3.96 16.44c-.55 1.21-.83 1.76-1.53 2.83-1 1.53-2.41 3.44-4.17 3.45-1.57.02-1.98-1-4.13-.98-2.13.01-2.58 1-4.15.98-1.75-.02-3.08-1.76-4.08-3.28-2.8-4.27-3.1-9.27-1.38-11.93C3.12 6.63 5 5.54 6.79 5.54c1.82 0 2.97 1 4.48 1 1.48 0 2.39-1 4.46-1 1.59 0 3.28.87 4.48 2.37-3.94 2.23-3.3 7.94 1.13 9.53Z"
+            transform="translate(1 .2) scale(.96)"
+          />
+        </symbol>
+        <symbol id="i-play" viewBox="0 0 24 24">
+          <path
+            d="M6 4.6c0-1 1.07-1.63 1.94-1.14l12.2 7.41a1.34 1.34 0 0 1 0 2.26l-12.2 7.41C7.07 21.03 6 20.4 6 19.4Z"
+            fill="currentColor"
+            stroke="none"
+          />
+        </symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24">
+          <path d="M7 5v14M17 5v14" stroke-width="4" />
+        </symbol>
+        <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18" /></symbol>
+        <symbol id="i-close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5" /></symbol>
+        <symbol id="i-tags" viewBox="0 0 24 24">
+          <path d="M3 5v6L13 21l8-8L11 3H5a2 2 0 0 0-2 2Z" />
+          <circle cx="8" cy="8" r="1.25" />
+        </symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24">
+          <rect x="8" y="8" width="13" height="13" rx="3" />
+          <path
+            d="M15 5v-.5A2.5 2.5 0 0 0 12.5 2h-8A2.5 2.5 0 0 0 2 4.5v8A2.5 2.5 0 0 0 4.5 15H5"
+          />
+        </symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" /></symbol>
+        <symbol id="i-magnify" viewBox="0 0 24 24">
+          <circle cx="10" cy="10" r="7" />
+          <path d="m15 15 6 6" />
+        </symbol>
+        <symbol id="i-message" viewBox="0 0 24 24">
+          <path
+            d="M21 11.5c0 4.6-4 8-9 8-1.3 0-2.4-.25-3.6-.57L4 21l.9-4A7.1 7.1 0 0 1 3 11.5c0-4.4 4-8 9-8s9 3.6 9 8Z"
+          />
+        </symbol>
+        <symbol id="i-contacts" viewBox="0 0 24 24">
+          <circle cx="11" cy="7" r="4" />
+          <path d="M3 21v-2a8 6 0 0 1 16 0v2M19 4a4 4 0 0 1 0 7" />
+        </symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 5h6l2.5 3H21v12H3Z" /></symbol>
+        <symbol id="i-book" viewBox="0 0 24 24">
+          <path d="M12 7c-4-2.6-7-2.7-10-2v14c3-1 6-1 10 1 4-2 7-2 10-1V5c-3-.7-6-.6-10 2v13" />
+        </symbol>
+        <symbol id="i-box" viewBox="0 0 24 24">
+          <path d="m2 7 10-5 10 5v10l-10 5-10-5ZM2 7l10 5 10-5M12 12v10M7 4.5l10 5" />
+        </symbol>
+        <symbol id="i-pen" viewBox="0 0 24 24">
+          <path d="m3 17 14-14 4 4L7 21H3Zm12-12 4 4" />
+        </symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></symbol>
+        <symbol id="i-robot" viewBox="0 0 24 24">
+          <rect x="3" y="6" width="18" height="14" rx="5" />
+          <path d="M12 6V3m-2 0h4m-6 9v2m8-2v2M1 11v4m22-4v4" />
+        </symbol>
+        <symbol id="i-more" viewBox="0 0 24 24">
+          <path stroke-width="3" d="M4 12h.1M12 12h.1M20 12h.1" />
+        </symbol>
+        <symbol id="i-smile" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9.8" />
+          <path d="M8 14q4 5 8 0M9 9h.2M15 9h.2" />
+        </symbol>
+        <symbol id="i-mic" viewBox="0 0 24 24">
+          <rect x="9" y="2" width="6" height="13" rx="3" />
+          <path d="M5 11a7 7 0 0 0 14 0M12 18v4" />
+        </symbol>
+        <symbol id="i-wifi" viewBox="0 0 24 24">
+          <path d="M2 8q10-8 20 0M5 12q7-6 14 0M8 16q4-4 8 0M12 19h.1" />
+        </symbol>
+        <symbol id="i-bolt" viewBox="0 0 24 24">
+          <rect x="1" y="6" width="20" height="12" rx="3" />
+          <path d="M23 10v4" />
+          <rect x="4" y="9" width="13" height="6" fill="currentColor" stroke="none" />
+        </symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24">
+          <path d="m12 2 9 4v6c0 5-4.2 8.8-9 10-4.8-1.2-9-5-9-10V6Z" />
+          <path d="m8.5 12 2.5 2.5 5-5" />
+        </symbol>
+        <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9-1h7" /></symbol>
+        <symbol id="i-mail" viewBox="0 0 24 24">
+          <rect x="2" y="5" width="20" height="14" rx="3" />
+          <path d="m3 6 9 7 9-7" />
+        </symbol>
+        <symbol id="i-clock" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9.5" />
+          <path d="M12 6v6l4 2" />
+        </symbol>
+        <symbol id="i-spark" viewBox="0 0 24 24">
+          <path d="M12 2c0 6-4 10-10 10 6 0 10 4 10 10 0-6 4-10 10-10-6 0-10-4-10-10Z" />
+        </symbol>
+        <symbol id="i-zoom" viewBox="0 0 24 24">
+          <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" />
+        </symbol>
+      </defs>
+    </svg>
+    <a class="skip" href="#main">跳到正文</a>
+    <header class="topbar">
+      <div class="wrap bar">
+        <a class="brand" href="#top" aria-label="微信待办助手首页"
+          ><img src="assets/logo.svg" width="35" height="35" alt="" />微信待办助手</a
+        >
+        <nav id="nav" aria-label="页面导航">
+          <a href="#demo">功能演示</a><a href="#privacy">隐私与权限</a
+          ><a href="#install">安装指南</a><a href="#faq">常见问题</a>
+        </nav>
+        <div class="tools">
+          <a
+            class="github"
+            href="https://github.com/Lv-JY/wechat-dot-assistant"
+            target="_blank"
+            rel="noopener noreferrer"
+            ><svg class="ico" aria-hidden="true"><use href="#github" /></svg><span>GitHub</span></a
+          >
+          <button
+            type="button"
+            class="menukey"
+            aria-label="打开导航"
+            aria-expanded="false"
+            aria-controls="nav"
+          >
+            <svg class="ico" aria-hidden="true"><use href="#i-menu" /></svg
+            ><svg class="ico" aria-hidden="true"><use href="#i-close" /></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main id="main">
+      <section class="hero">
+        <div class="intro wrap">
+          <a
+            class="release"
+            href="https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.0"
+            target="_blank"
+            rel="noopener noreferrer"
+            ><svg class="ico" aria-hidden="true"><use href="#i-tags" /></svg> v1.2.0 已发布</a
+          >
+          <h1>微信里说过的事，<br /><span>到点提醒你。</span></h1>
+          <p>
+            ChatGPT Dot 从微信预览里提取待办，<br class="phone-break" />到时由 ClawBot 私聊提醒你。
+          </p>
+          <div class="actions">
+            <a class="btn solid deskcta" href="#install"
+              ><svg class="ico" aria-hidden="true"><use href="#apple" /></svg>下载 Mac 版</a
+            >
+            <button class="btn solid mobcta" data-copy="release" type="button">
+              <svg class="ico" aria-hidden="true"><use href="#i-copy" /></svg
+              ><span>复制 Mac 安装页</span>
+            </button>
+            <button class="btn ghost" type="button" id="watch">
+              <svg class="ico" aria-hidden="true"><use href="#i-play" /></svg>播放演示
+            </button>
+          </div>
+          <div class="sys">macOS 13.5 及以上<i></i>Apple 芯片和 Intel<i></i>MIT 开源</div>
+        </div>
+        <div id="demo" class="demo wrap" role="region" aria-label="功能演示，使用虚构消息">
+          <div class="showcase" aria-hidden="true">
+            <div class="aura"></div>
+            <div class="stage" data-scene="0">
+              <div class="laptop">
+                <div class="lid">
+                  <div class="display">
+                    <div class="systembar">
+                      <div>
+                        <svg class="ico" aria-hidden="true"><use href="#apple" /></svg
+                        ><strong id="appname">微信</strong>文件　编辑　会话　窗口
+                      </div>
+                      <div>
+                        <svg class="ico" aria-hidden="true"><use href="#i-bolt" /></svg
+                        ><svg class="ico" aria-hidden="true"><use href="#i-wifi" /></svg
+                        ><svg class="ico" aria-hidden="true"><use href="#i-magnify" /></svg> 周五
+                        15:30
+                      </div>
+                    </div>
+                    <div class="desktop" id="desktop">
+                      <div class="wx-window">
+                        <div class="rail">
+                          <div class="lights"><i></i><i></i><i></i></div>
+                          <span class="av person"></span
+                          ><svg class="ico" aria-hidden="true"><use href="#i-message" /></svg
+                          ><svg class="ico" aria-hidden="true"><use href="#i-contacts" /></svg
+                          ><svg class="ico" aria-hidden="true"><use href="#i-folder" /></svg
+                          ><svg class="ico" aria-hidden="true"><use href="#i-menu" /></svg>
+                        </div>
+                        <div class="rolodex">
+                          <div class="search">
+                            <span
+                              ><svg class="ico" aria-hidden="true"><use href="#i-magnify" /></svg
+                              >搜索</span
+                            ><svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg>
+                          </div>
+                          <div class="contact selected">
+                            <span class="av book"
+                              ><svg class="ico" aria-hidden="true"><use href="#i-book" /></svg
+                            ></span>
+                            <div><b>周末读书会</b><small>小芒：今天四点前发一下海报吧</small></div>
+                            <time>14:20</time>
+                          </div>
+                          <div class="contact">
+                            <span class="av robot"
+                              ><svg class="ico" aria-hidden="true"><use href="#i-robot" /></svg
+                            ></span>
+                            <div>
+                              <b>微信 ClawBot</b><small>[微信待办] 待办建议 · 发送海报</small>
+                            </div>
+                            <time>14:20</time>
+                          </div>
+                          <div class="contact">
+                            <span class="av folder"
+                              ><svg class="ico" aria-hidden="true"><use href="#i-folder" /></svg
+                            ></span>
+                            <div><b>文件传输助手</b><small>[文件] 本月书单.pdf</small></div>
+                            <time>13:46</time>
+                          </div>
+                          <div class="contact">
+                            <span class="av box"
+                              ><svg class="ico" aria-hidden="true"><use href="#i-box" /></svg
+                            ></span>
+                            <div><b>设计小组</b><small>明天见！</small></div>
+                            <time>11:23</time>
+                          </div>
+                          <div class="contact">
+                            <span class="av pen"
+                              ><svg class="ico" aria-hidden="true"><use href="#i-pen" /></svg
+                            ></span>
+                            <div><b>书店编辑部</b><small>新书到了，周末来看看</small></div>
+                            <time>昨天</time>
+                          </div>
+                        </div>
+                        <div class="chat">
+                          <div class="chat-title">
+                            <span>周末读书会 <small>(8)</small></span
+                            ><svg class="ico" aria-hidden="true"><use href="#i-more" /></svg>
+                          </div>
+                          <div class="talk" id="talk"></div>
+                          <div class="compose">
+                            <div>
+                              <svg class="ico" aria-hidden="true"><use href="#i-smile" /></svg
+                              ><svg class="ico" aria-hidden="true"><use href="#i-folder" /></svg
+                              ><svg class="ico" aria-hidden="true"><use href="#i-mic" /></svg>
+                            </div>
+                            <div></div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="dock">
+                      <div class="av message">
+                        <svg class="ico" aria-hidden="true"><use href="#i-message" /></svg>
+                      </div>
+                      <div class="av mail">
+                        <svg class="ico" aria-hidden="true"><use href="#i-mail" /></svg>
+                      </div>
+                      <div class="av folder">
+                        <svg class="ico" aria-hidden="true"><use href="#i-folder" /></svg>
+                      </div>
+                      <div class="av clock">
+                        <svg class="ico" aria-hidden="true"><use href="#i-clock" /></svg>
+                      </div>
+                      <div class="av check"><img src="assets/logo.svg" alt="" /></div>
+                      <div class="av book">
+                        <svg class="ico" aria-hidden="true"><use href="#i-book" /></svg>
+                      </div>
+                      <div class="av pen">
+                        <svg class="ico" aria-hidden="true"><use href="#i-pen" /></svg>
+                      </div>
+                      <div class="av contacts">
+                        <svg class="ico" aria-hidden="true"><use href="#i-contacts" /></svg>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="hinge"></div>
+                <div class="base"></div>
+                <div class="foot"></div>
+              </div>
+              <div class="phone">
+                <div class="glass">
+                  <div class="statusbar">
+                    <b id="phoneclock">15:30</b><span class="lens"></span>
+                    <div>
+                      <svg class="ico" aria-hidden="true"><use href="#i-wifi" /></svg
+                      ><svg class="ico" aria-hidden="true"><use href="#i-bolt" /></svg>
+                    </div>
+                  </div>
+                  <div class="threadtitle">
+                    <span>‹</span>微信 ClawBot<svg class="ico" aria-hidden="true">
+                      <use href="#i-more" />
+                    </svg>
+                  </div>
+                  <div class="thread" id="thread"></div>
+                  <div class="inputbar">
+                    <svg class="ico" aria-hidden="true"><use href="#i-mic" /></svg><span></span
+                    ><svg class="ico" aria-hidden="true"><use href="#i-smile" /></svg
+                    ><svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="demo-console">
+            <div class="player">
+              <div role="tablist" aria-label="选择功能" class="tabs" id="scenes">
+                <button
+                  type="button"
+                  id="scene-0"
+                  role="tab"
+                  aria-selected="true"
+                  aria-controls="scene-panel"
+                  tabindex="0"
+                >
+                  <svg class="ico" aria-hidden="true"><use href="#i-message" /></svg
+                  >微信提取</button
+                ><button
+                  type="button"
+                  id="scene-1"
+                  role="tab"
+                  aria-selected="false"
+                  aria-controls="scene-panel"
+                  tabindex="-1"
+                >
+                  <svg class="ico" aria-hidden="true"><use href="#i-clock" /></svg>私聊提醒</button
+                ><button
+                  type="button"
+                  id="scene-2"
+                  role="tab"
+                  aria-selected="false"
+                  aria-controls="scene-panel"
+                  tabindex="-1"
+                >
+                  <svg class="ico" aria-hidden="true"><use href="#i-spark" /></svg>Dot 同步</button
+                ><button
+                  type="button"
+                  id="scene-3"
+                  role="tab"
+                  aria-selected="false"
+                  aria-controls="scene-panel"
+                  tabindex="-1"
+                >
+                  <svg class="ico" aria-hidden="true"><use href="#i-mail" /></svg>QQ 邮箱
+                </button>
+              </div>
+              <button id="playback" class="toggle-play" aria-label="播放场景演示" type="button">
+                <svg class="ico" aria-hidden="true"><use href="#i-play" /></svg
+                ><svg class="ico" aria-hidden="true"><use href="#i-pause" /></svg
+                ><svg class="progress" viewBox="0 0 44 44">
+                  <circle cx="22" cy="22" r="20" pathLength="100" />
+                </svg>
+              </button>
+            </div>
+            <div id="scene-panel" role="tabpanel" aria-labelledby="scene-0" tabindex="0">
+              <h2 id="demotitle">群里交代的事，私聊提醒你</h2>
+              <p id="demodesc">
+                在指定会话看到「今天四点前发一下海报」，Dot 提取待办，下午三点半在本人微信收到提醒。
+              </p>
+            </div>
+            <div class="demo-note">
+              虚构对话，时间已快进<span></span
+              ><button data-movie type="button">查看完整动图</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="wrap privacy cut" id="privacy">
+        <div class="copy-column">
+          <div class="eyebrow">
+            <svg class="ico" aria-hidden="true"><use href="#i-shield" /></svg> 隐私与权限
+          </div>
+          <h2>哪些消息交给 Dot，<br />由你决定。</h2>
+          <p class="lead">先用一条私聊提醒试试。需要自动提取待办时，再选择允许分析的会话。</p>
+          <div class="picker">
+            <details class="perm" data-screen="panel" open>
+              <summary>
+                只用本人私聊<svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg>
+              </summary>
+              <p>
+                给自己的 ClawBot 发指令。Mac
+                在本机计时，提醒回到同一段私聊。无需读取微信窗口，也无需接入 Dot。
+              </p>
+            </details>
+            <details class="perm" data-screen="settings">
+              <summary>
+                选择要分析的会话<svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg>
+              </summary>
+              <p>
+                默认只在本机计数。开启后，Dot
+                可以读取通过筛选的会话名称和最新预览，其中可能含有他人原文。助手不会在原会话发言。
+              </p>
+            </details>
+            <details class="perm" data-screen="permissions">
+              <summary>
+                按需授权窗口访问<svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg>
+              </summary>
+              <p>
+                读取预览需要 macOS 辅助功能权限。支持按应用授权时，只选所需应用。ChatGPT
+                私聊的备用读取需另行开启，可随时关闭。
+              </p>
+            </details>
+          </div>
+          <a
+            href="https://github.com/Lv-JY/wechat-dot-assistant/blob/main/SECURITY.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="textlink"
+            >阅读安全与隐私说明</a
+          >
+        </div>
+        <figure class="app-preview">
+          <button type="button" class="screen-shot" data-zoom aria-label="放大查看面板截图">
+            <img
+              loading="lazy"
+              src="../docs/media/panel.png"
+              id="panel-img"
+              width="1224"
+              height="1460"
+              alt="微信待办助手主面板，展示模拟的服务连接与待办状态"
+            />
+            <span aria-hidden="true"
+              ><svg class="ico" aria-hidden="true"><use href="#i-zoom" /></svg
+            ></span>
+          </button>
+          <figcaption>v1.2.0 界面 · 模拟数据</figcaption>
+        </figure>
+      </section>
+      <section class="install cut" id="install">
+        <div class="wrap">
+          <div class="eyebrow">
+            <svg class="ico" aria-hidden="true"><use href="#apple" /></svg> 安装指南
+          </div>
+          <h2>从一分钟的提醒开始。</h2>
+          <p class="lead">准备一台运行 macOS 13.5 或更高版本的 Mac，以及自己的微信 ClawBot。</p>
+          <div class="install-grid">
+            <div class="download">
+              <div class="download-head">
+                <img loading="lazy" src="assets/logo.svg" alt="" width="64" height="64" />
+                <div>
+                  <h3>微信待办助手</h3>
+                  <div>稳定版 v1.2.0 · 简体中文</div>
+                </div>
+              </div>
+              <div class="switch" role="tablist" id="platforms" aria-label="安装方式">
+                <button
+                  id="cpu-0"
+                  role="tab"
+                  type="button"
+                  aria-controls="package-0"
+                  aria-selected="true"
+                  tabindex="0"
+                >
+                  Apple 芯片</button
+                ><button
+                  id="cpu-1"
+                  role="tab"
+                  type="button"
+                  aria-controls="package-1"
+                  aria-selected="false"
+                  tabindex="-1"
+                >
+                  Intel</button
+                ><button
+                  id="cpu-2"
+                  role="tab"
+                  type="button"
+                  aria-controls="package-2"
+                  aria-selected="false"
+                  tabindex="-1"
+                >
+                  终端安装
+                </button>
+              </div>
+              <div role="tabpanel" class="package" id="package-0" aria-labelledby="cpu-0">
+                <p>打开苹果菜单中的「关于本机」。芯片一栏显示 Apple M 系列时，选择此版本。</p>
+                <a
+                  class="btn solid"
+                  href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/wechat-dot-assistant-1.2.0-macos-arm64.zip"
+                  data-package="arm64"
+                  ><svg class="ico" aria-hidden="true"><use href="#apple" /></svg>下载 Apple 芯片版
+                  <span>ZIP</span></a
+                >
+                <p class="small">
+                  核对
+                  <a
+                    href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/SHA256SUMS"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >SHA-256</a
+                  >
+                  后解压，双击 <code>Install.command</code>。已内置 Node.js。
+                </p>
+              </div>
+              <div role="tabpanel" class="package" id="package-1" aria-labelledby="cpu-1" hidden>
+                <p>打开苹果菜单中的「关于本机」。处理器一栏显示 Intel时，选择此版本。</p>
+                <a
+                  class="btn solid"
+                  href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/wechat-dot-assistant-1.2.0-macos-x64.zip"
+                  data-package="x64"
+                  ><svg class="ico" aria-hidden="true"><use href="#apple" /></svg>下载 Intel 版
+                  <span>ZIP</span></a
+                >
+                <p class="small">
+                  核对
+                  <a
+                    href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/SHA256SUMS"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >SHA-256</a
+                  >
+                  后解压，双击 <code>Install.command</code>。已内置 Node.js。
+                </p>
+              </div>
+              <div role="tabpanel" class="package" id="package-2" aria-labelledby="cpu-2" hidden>
+                <p>
+                  先<a
+                    href="https://github.com/Lv-JY/wechat-dot-assistant/blob/main/install.sh"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >检查安装脚本</a
+                  >，再复制到 Mac 终端。脚本识别芯片并校验安装包，无需管理员权限。
+                </p>
+                <div class="shell">
+                  <svg class="ico" aria-hidden="true"><use href="#i-terminal" /></svg
+                  ><code
+                    >curl -fsSL --retry 3
+                    https://raw.githubusercontent.com/Lv-JY/wechat-dot-assistant/main/install.sh |
+                    /bin/bash</code
+                  ><button
+                    type="button"
+                    data-copy="curl -fsSL --retry 3 https://raw.githubusercontent.com/Lv-JY/wechat-dot-assistant/main/install.sh | /bin/bash"
+                    aria-label="复制终端安装命令"
+                    class="copybutton"
+                  >
+                    <svg class="ico" aria-hidden="true"><use href="#i-copy" /></svg
+                    ><span>复制命令</span>
+                  </button>
+                </div>
+              </div>
+              <p class="fine">
+                本地签名，未经 Apple 公证。如遇系统拦截，请先核对来源或查看<a
+                  href="https://github.com/Lv-JY/wechat-dot-assistant/blob/main/docs/setup.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >源码构建说明</a
+                >。
+              </p>
+              <button class="mobcta textlink" data-copy="release" type="button">
+                <svg class="ico" aria-hidden="true"><use href="#i-copy" /></svg
+                ><span>复制 Mac 安装页地址</span></button
+              ><a
+                class="release-assets textlink"
+                href="https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.0"
+                target="_blank"
+                rel="noopener noreferrer"
+                >查看全部安装包</a
+              >
+            </div>
+            <div class="steps">
+              <ol>
+                <li>
+                  <h3>启动服务，配对微信</h3>
+                  <p>
+                    打开助手，点「启动服务」和「配对微信」。用自己的微信扫码确认，看到替换已有绑定的提示请先取消。
+                  </p>
+                </li>
+                <li>
+                  <h3>在 ClawBot 私聊试一条</h3>
+                  <p>
+                    先发 <code>/ping</code>。收到连接正常的回复后，再发下面的指令。保持 Mac
+                    唤醒并联网。
+                  </p>
+                  <div class="cmd">
+                    <code>/remind 1 整理读书会资料</code
+                    ><button
+                      type="button"
+                      data-copy="/remind 1 整理读书会资料"
+                      aria-label="复制 /remind 1 整理读书会资料"
+                      class="copybutton"
+                    >
+                      <svg class="ico" aria-hidden="true"><use href="#i-copy" /></svg
+                      ><span>复制</span>
+                    </button>
+                  </div>
+                </li>
+                <li>
+                  <h3>在手机上确认收到提醒</h3>
+                  <p>一分钟后查看手机里的到时提醒，收到后就能把这条测试标记为完成。</p>
+                  <div class="cmd">
+                    <code>/done 整理读书会资料</code
+                    ><button
+                      type="button"
+                      data-copy="/done 整理读书会资料"
+                      aria-label="复制 /done 整理读书会资料"
+                      class="copybutton"
+                    >
+                      <svg class="ico" aria-hidden="true"><use href="#i-copy" /></svg
+                      ><span>复制</span>
+                    </button>
+                  </div>
+                </li>
+              </ol>
+              <a
+                href="https://github.com/Lv-JY/wechat-dot-assistant/blob/main/docs/setup.md"
+                class="textlink"
+                target="_blank"
+                rel="noopener noreferrer"
+                >继续配置 ChatGPT Dot</a
+              >
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="faq" class="wrap faq cut">
+        <div>
+          <div class="eyebrow">常见问题</div>
+          <h2>还有疑问？</h2>
+          <p class="lead">
+            查看<a
+              href="https://github.com/Lv-JY/wechat-dot-assistant/issues"
+              target="_blank"
+              rel="noopener noreferrer"
+              >已有问题</a
+            >或提交反馈。<br />请先遮盖聊天内容和凭据。
+          </p>
+        </div>
+        <div class="answers">
+          <details>
+            <summary>
+              手机是安卓或 iPhone 都可以吗？<svg class="ico" aria-hidden="true">
+                <use href="#i-plus" />
+              </svg>
+            </summary>
+            <p>
+              助手运行在 Mac 上。手机端只需要微信账号支持 ClawBot，并且能够完成本人配对。不提供
+              Windows 或手机端的独立安装包。
+            </p>
+          </details>
+          <details>
+            <summary>
+              一定要有 ChatGPT Dot 吗？<svg class="ico" aria-hidden="true">
+                <use href="#i-plus" />
+              </svg>
+            </summary>
+            <p>
+              在 ClawBot 发送 /remind、/list、/done 等本机指令，无需 Dot。自动分析会话预览或与 Dot
+              连续对话时，账号需要支持自定义 MCP、私人隧道和事件订阅。
+            </p>
+          </details>
+          <details>
+            <summary>
+              会读取所有聊天记录吗？<svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg>
+            </summary>
+            <p>
+              不会翻阅聊天历史或读取微信数据库。开启会话筛选后，只读 Mac
+              微信会话栏中可见的最新预览。连续来信可能覆盖前一条，预览也可能截断或无法辨别收发方向。
+            </p>
+          </details>
+          <details id="troubleshoot">
+            <summary>
+              为什么手机还没收到提醒？<svg class="ico" aria-hidden="true">
+                <use href="#i-plus" />
+              </svg>
+            </summary>
+            <p>
+              先检查 Mac 是否联网、已唤醒且服务正在运行，再向本人 ClawBot 发 /ping 和
+              /status。自动提取还要检查微信列表可见、辅助功能权限、私有隧道和订阅。接口提交成功并不代表手机已收到。
+            </p>
+          </details>
+          <details>
+            <summary>
+              怎样开启 QQ 邮箱提醒？<svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg>
+            </summary>
+            <p>
+              v1.2.0 起支持，默认关闭。配对 ClawBot、连接 Dot 后，按
+              <a
+                href="https://github.com/Lv-JY/wechat-dot-assistant/blob/v1.2.0/docs/qqmail.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                >QQ 邮箱配置指南</a
+              >
+              在 Codex CLI 中授权只读访问。在「功能设置」开启「QQ 邮箱定时查信」，Mac
+              每 15 分钟检查一次新邮件。未读邮件只看标题和摘要。筛选可能遗漏，请保留重要事项的原始提醒。
+            </p>
+          </details>
+          <details>
+            <summary>
+              怎样升级或退回旧版？<svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg>
+            </summary>
+            <p>
+              升级前先停止服务，退出面板并备份原应用，再安装所选版本。配对和待办与应用分开存放。升级后确认权限及服务状态。原有版本仍可在
+              <a
+                href="https://github.com/Lv-JY/wechat-dot-assistant/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+                >GitHub Releases</a
+              >
+              下载。
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap">
+        <div class="footbar">
+          <a class="brand" href="#top" aria-label="微信待办助手首页"
+            ><img src="assets/logo.svg" width="35" height="35" alt="" />微信待办助手</a
+          >
+          <nav aria-label="项目资源">
+            <a
+              href="https://github.com/Lv-JY/wechat-dot-assistant/blob/main/README.en.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              lang="en"
+              >English</a
+            >
+            <a
+              href="https://github.com/Lv-JY/wechat-dot-assistant/blob/main/CHANGELOG.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              >更新日志</a
+            >
+            <a
+              href="https://github.com/Lv-JY/wechat-dot-assistant/blob/main/CONTRIBUTING.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              >参与贡献</a
+            >
+            <a
+              href="https://github.com/Lv-JY/wechat-dot-assistant"
+              target="_blank"
+              rel="noopener noreferrer"
+              ><svg class="ico" aria-hidden="true"><use href="#github" /></svg>GitHub</a
+            >
+          </nav>
+        </div>
+        <div class="legal">
+          <span>独立开源项目，与腾讯和 OpenAI 无官方关联。</span
+          ><a
+            href="https://github.com/Lv-JY/wechat-dot-assistant/blob/main/LICENSE"
+            target="_blank"
+            rel="noopener noreferrer"
+            >MIT License · Lv-JY</a
+          >
+        </div>
+      </div>
+    </footer>
+    <dialog id="viewer" aria-label="演示预览">
+      <div>
+        <button class="close" type="button" aria-label="关闭预览">
+          <svg class="ico" aria-hidden="true"><use href="#i-close" /></svg></button
+        ><img id="zoomed" alt="" />
+        <p id="caption"></p>
+      </div>
+    </dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <noscript
+      >请启用 JavaScript 体验互动演示。也可直接前往
+      <a href="https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.0"
+        >GitHub 下载两种 Mac 安装包</a
+      >。</noscript
+    >
+  </body>
+</html>

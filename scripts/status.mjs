@@ -61,6 +61,22 @@ try {
       '· Dot 订阅',
       status.subscription.active ? '有效' : '未连接',
     );
+    if (status.mail?.enabled) {
+      const m = status.mail;
+      console.log(
+        'QQ 邮箱',
+        m.state,
+        '· 上次成功',
+        m.lastSuccess ?? '暂无',
+        '· 下次检查',
+        m.next,
+        '· 等 Dot 决定',
+        m.pending,
+        '· 本机补发',
+        m.fallbacks,
+      );
+    }
+    if (status.tunnelReconnects) console.log('持续故障后隧道重连次数', status.tunnelReconnects);
     if (status.previews) {
       const p = status.previews;
       console.log(

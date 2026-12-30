@@ -1,6 +1,6 @@
 # 微信待办助手
 
-[English](README.en.md) · [下载 v1.1.0](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.1.0) · [配置指南](docs/setup.md) · [安全与隐私](SECURITY.md) · [更新日志](CHANGELOG.md)
+[项目官网](https://lv-jy.github.io/wechat-dot-assistant/) · [English](README.en.md) · [下载 v1.2.0](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.0) · [配置指南](docs/setup.md) · [安全与隐私](SECURITY.md) · [更新日志](CHANGELOG.md)
 
 [![CI](https://github.com/Lv-JY/wechat-dot-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/Lv-JY/wechat-dot-assistant/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-13775c)](LICENSE)
@@ -10,6 +10,8 @@
 ![模拟周末读书会的四步演示，依次展示待办提取、连续追问、私聊同步和完成提醒](docs/media/demo-zh.gif)
 
 *演示使用虚构对话，时间已快进。示例中海报要在 16:00 前发出，15:30 会收到提醒。*
+
+[在官网体验四个互动演示](https://lv-jy.github.io/wechat-dot-assistant/#demo)，或按[网页维护说明](website/README.md)在本机打开。演示使用模拟数据，无需登录或连接微信。
 
 ## 先选你需要的功能
 
@@ -21,6 +23,8 @@
 | 直接在微信与 Dot 聊天 | 打开「本人连续对话」，向同一个 Dot 发[连续对话说明](docs/dot-chat.txt) |
 | 在微信收到 ChatGPT 里的消息 | 打开「Dot 消息同步」。需要普通回答和追问时，再打开「同时同步普通私聊」 |
 
+**v1.2.0 新增 [QQ 邮箱定时查信](docs/qqmail.md)**。先通过 Codex CLI 授予读信权限，再在「功能设置」中开启。Mac 每 15 分钟检查新邮件，断线后最多补查 7 天。只有匹配的事项类别和时间会交给 Dot。入队 5 分钟仍无决定时，本机会向本人微信补发一条提醒。默认关闭。
+
 ## 安装
 
 支持 **macOS 13.5 及以上**，提供 Apple 芯片和 Intel 两种安装包。包内已有 Node.js，无需另装编译器。应用界面为中文。
@@ -31,15 +35,15 @@
 curl -fsSL --retry 3 https://raw.githubusercontent.com/Lv-JY/wechat-dot-assistant/main/install.sh | /bin/bash
 ```
 
-命令使用[主分支安装脚本](install.sh)。同一次安装中，ZIP 下载中断后会在两个 GitHub 地址间切换并尝试续传。连续 5 次未取得新进展时停止，总计最多尝试 12 次。退出脚本会清理临时文件。需要固定版本时可下载 [v1.1.0 原版脚本](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/install.sh)，原版最多尝试 5 次。
+[主分支安装脚本](install.sh)会在同一次运行中尝试续传中断的 ZIP。连续 5 次没有新进展或累计尝试 12 次后停止。需要固定版本时，可下载[内置安装包校验值的 v1.2.0 脚本](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/install.sh)。
 
-也可以手动下载 [Apple 芯片版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/wechat-dot-assistant-1.1.0-macos-arm64.zip) / [Intel 版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/wechat-dot-assistant-1.1.0-macos-x64.zip)，对照 [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/SHA256SUMS) 验证后解压，双击 `Install.command`。
+也可以手动下载 [Apple 芯片版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/wechat-dot-assistant-1.2.0-macos-arm64.zip) / [Intel 版](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/wechat-dot-assistant-1.2.0-macos-x64.zip)，对照 [SHA256SUMS](https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/SHA256SUMS) 验证后解压，双击 `Install.command`。
 
 > 应用使用本地签名，未经 Apple 公证。若系统拦截，请先核对下载来源，或按[源码指南](docs/setup.md)自行构建。升级前请停掉服务并退出旧面板，装好后重新启动。配对和本机数据单独保存，升级不会自动开启新权限。
 
 ## 第一次使用
 
-**只在 ClawBot 聊天和接收 Dot 主动推送，可跳过窗口授权。** 主分支源码版的「权限引导」可一键打开系统设置，分别核对微信和 ChatGPT。已发布的 v1.1.0 需按[系统设置步骤](docs/setup.md#系统权限引导)手动操作。
+**只在 ClawBot 聊天和接收 Dot 主动推送，可跳过窗口授权。** 需要读取预览时，点首页的[权限引导](docs/setup.md#系统权限引导)，按需授权微信和 ChatGPT。升级后若 macOS 再次询问，请核对当前安装的应用。
 
 1. **本机试读**。登录 Mac 微信并显示会话列表，打开「微信待办助手」，点「启动服务」。需要权限时，点「权限引导 → 打开系统设置」。macOS 27.3 起可只选微信。使用指定 Dot 备用读取或 Codex 窗口查询时，再按需选 ChatGPT。首帧只建立基准。给自己的文件传输助手发一条 `WXD-TEST-A`，观察「测试标记」是否增加。
 2. **配对微信**。点「配对微信」，在本机网页显示二维码，用自己的微信扫码。在 ClawBot 私聊发 `/ping`。如果微信提示会替换已有绑定，请先取消，避免两个程序同时收取同一个账号的消息。
@@ -87,9 +91,9 @@ wxd="$HOME/Applications/微信待办助手.app/Contents/Resources/service/wxd"
 
 开启连续对话后，同一话题可附上最近 24 小时内最多 8 轮微信问答。跨端接续取决于 Dot 可用的[上下文和记忆](https://learn.chatgpt.com/docs/dots/tasks-and-memory)。不下载图片和附件。提醒按北京时间显示。
 
-### 主分支新增的私聊和项目查询
+### 双向私聊和 Codex 项目查询
 
-以下功能可从源码安装，已发布的 v1.1.0 安装包不包含这些改动。在 Mac 的「功能设置」中按需开启，默认关闭。
+以下功能默认关闭，可在 Mac 的「功能设置」中逐项开启。
 
 - **[双向私聊](docs/private-relay.md)**把你发给 ClawBot 的文字和微信语音转写交给同一个 Dot。Dot 的回复与主动同步都发回本人微信，长文按顺序分段。附件仅提示类型。关闭开关可回到原来的问答方式，保留待办和订阅。
 - **本人私聊扩展**允许本人直接发送普通链接、金额、年份和实验数据。助手尝试隐藏凭据。会话预览和待办沿用原筛选规则。
@@ -103,7 +107,7 @@ wxd="$HOME/Applications/微信待办助手.app/Contents/Resources/service/wxd"
 
 ## 面板预览
 
-下图展示主分支的真实界面，所有数据均为模拟。另可查看[系统权限引导截图](docs/media/permissions.png)。
+下图展示 v1.2.0 的运行状态和部分设置，所有数据均为模拟。另可查看[系统权限引导截图](docs/media/permissions.png)。
 
 | 运行状态 | 功能设置 |
 | --- | --- |

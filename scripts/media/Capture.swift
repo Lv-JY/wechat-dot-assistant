@@ -54,6 +54,7 @@ enum Capture {
     app.appearance = NSAppearance(named: .aqua)
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let sampleCheck = Calendar.current.date(bySettingHour: 14, minute: 0, second: 0, of: Date())!
     let control = LocalControl()
     control.data = Snapshot(values: [
       "mode": "allowlist", "updated": formatter.string(from: Date()), "tunnel": "ready",
@@ -66,17 +67,23 @@ enum Capture {
       "chat": ["enabled": true, "replies": 2, "pending": 0] as Fields,
       "dotSync": ["enabled": true, "mode": "full", "total": 1, "queued": 0] as Fields,
       "personalChat": true, "projectLookup": true, "projectProgress": true,
+      "mail": [
+        "enabled": true, "state": "ready", "pending": 0, "fallbacks": 1,
+        "lastSuccess": formatter.string(from: sampleCheck),
+        "next": formatter.string(from: sampleCheck.addingTimeInterval(15 * 60)),
+      ] as Fields,
       "relay": [
         "enabled": true, "received": 2, "opened": 2, "answered": 2,
         "submitted": 3, "unconfirmed": 0, "matchedCopies": 1,
       ] as Fields,
     ])
     try capturePanel(
-      ControlPanel(control: control), width: 612, height: 642,
+      ControlPanel(control: control), width: 612, height: 730,
       file: output.appendingPathComponent("panel.png"))
     try capturePanel(
-      FeatureSettings(control: control), width: 552, height: 762,
+      FeatureSettings(control: control), width: 552, height: 830,
       file: output.appendingPathComponent("settings.png"))
+    control.data.values["mail"] = nil
     control.data.values["reader"] = ["lastState": "ok", "ok": 84] as Fields
     control.data.values["activity"] = ["enabled": true, "state": "permission_required"] as Fields
     let example = PermissionChecks(route: .selectedApps, wechat: .allowed, chatGPT: .missing)

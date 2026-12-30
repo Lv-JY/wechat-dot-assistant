@@ -1,7 +1,8 @@
 {
   "name": "wechat-dot-assistant",
-  "version": "1.1.0",
-  "description": "Read-only WeChat previews, owner-only ClawBot chat and private Dot reminders for macOS.",
+  "version": "1.2.0",
+  "description": "WeChat and QQ Mail task reminders with your own ChatGPT Dot and ClawBot on macOS.",
+  "homepage": "https://lv-jy.github.io/wechat-dot-assistant/",
   "license": "MIT",
   "type": "module",
   "private": true,
@@ -16,6 +17,7 @@
     "setup": "node scripts/configure.mjs",
     "start": "node src/main.mjs",
     "status": "node scripts/status.mjs",
+    "qqmail": "node scripts/qqmail.mjs",
     "pair": "node scripts/pair.mjs",
     "scope": "node scripts/scope.mjs",
     "dot-sync": "node scripts/dot-sync.mjs",

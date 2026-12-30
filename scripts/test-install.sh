@@ -25,6 +25,13 @@ for kind in arm64 x64; do
   codesign --verify --deep --strict "$bundle"
   test -x "$dir/Install.command"
   test -r "$bundle/Contents/Resources/Node/LICENSE"
+  service="$bundle/Contents/Resources/service"
+  test -s "$service/src/mail.mjs"
+  test -s "$service/docs/qqmail.md"
+  test -s "$service/scripts/qqmail.mjs"
+  for module in bridge codex extract monitor scan time; do
+    test -s "$service/scripts/qqmail/$module.mjs"
+  done
   test ! -e "$bundle/Contents/Resources/service/.build/diagnostics"
   test "$(plutil -extract CFBundleShortVersionString raw -o - "$bundle/Contents/Info.plist")" = "$version"
   arch=arm64
@@ -45,6 +52,11 @@ test -L "$app" && unlink "$app"
 bash "$release/install.sh" --archive "$archive" --no-open
 test ! -e "$data"
 cli="$app/Contents/Resources/service/wxd"
+"$cli" qqmail --help | grep -- '--deliver' >/dev/null
+"$cli" qqmail --help | grep -- '--enable' >/dev/null
+"$cli" qqmail --help | grep -- '--disable' >/dev/null
+if "$cli" qqmail --send 2>/dev/null; then exit 1; fi
+test ! -e "$data"
 test "$("$app/Contents/Helpers/node" -p 'process.versions.node')" = 24.24.0
 "$cli" chat status
 "$cli" projects status

@@ -28,7 +28,10 @@ test('installation paths, published filenames and both user guides agree', () =>
       assert.ok(guide.includes(command), command);
   }
   assert.ok(read('CHANGELOG.md').includes('## ' + version + ' '));
-  assert.ok(read('docs/releases/' + tag + '.md').includes(download + 'install.sh'));
+  const notes = read('docs/releases/' + tag + '.md');
+  for (const asset of files) assert.ok(notes.includes(download + asset), asset);
+  assert.ok(read('src/mcp.mjs').includes("version: '" + version + "'"));
+  assert.ok(read('src/ilink.mjs').includes("bot_agent: 'WeChatDot/" + version + "'"));
 });
 test('relative links resolve and public media are actual GIFs and PNGs', () => {
   for (const name of [
@@ -38,6 +41,9 @@ test('relative links resolve and public media are actual GIFs and PNGs', () => {
     'CONTRIBUTING.md',
     'SECURITY.md',
     'docs/setup.md',
+    'docs/qqmail.md',
+    'docs/private-relay.md',
+    'website/README.md',
     'docs/protocol.md',
     'docs/verification.md',
     'docs/releases/' + tag + '.md',
@@ -101,6 +107,11 @@ test('CI uses pinned dependencies and separates unprivileged tests from publishi
   assert.match(publish, /github\.event_name == 'push'/u);
   assert.match(publish, /github\.ref == 'refs\/heads\/main'/u);
   assert.match(publish, /gh release download/u);
+  assert.ok(publish.includes("github.event.head_commit.message == 'Release " + tag + "'"));
+  assert.ok(publish.includes('--notes-file docs/releases/' + tag + '.md'));
+  assert.ok(publish.includes('tag=' + tag + '\n'));
+  for (const cpu of ['arm64', 'x64'])
+    assert.ok(publish.includes('wechat-dot-assistant-' + version + '-macos-' + cpu + '.zip'));
   for (const name of ['bug_report', 'feature_request']) {
     const body = read('.github/ISSUE_TEMPLATE/' + name + '.yml');
     assert.match(body, /required: true/u);

@@ -4,6 +4,7 @@ import { Agent, request } from 'node:https';
 import { proxyFor } from './network.mjs';
 import { isIPv4 } from 'node:net';
 import { equal } from './home.mjs';
+import { watchKey } from './mail.mjs';
 
 export const eventName = 'wechat.received';
 export const eventIdSchema = { type: 'string', pattern: '^ev_[0-9a-f]{32}$' };
@@ -200,7 +201,8 @@ export class Events {
     if (this.verifying || (old && old.expires > now && old.url !== url))
       throw new RpcError(-32001, 'One personal subscription only');
     const id =
-      'sub_' + this.db.home.digest(JSON.stringify(['local-owner', url, eventName, {}])).slice(0, 32);
+      'sub_' +
+      this.db.home.digest(JSON.stringify(['local-owner', url, eventName, {}])).slice(0, 32);
     const sub = { id, url, secret, expires: now + Math.min(ttl, 7 * day), verifiedAt: now };
     const active = old?.id === id && old.expires > now;
     if (active && !equal(old.secret, secret)) {
@@ -230,7 +232,12 @@ export class Events {
       if (epoch !== this.epoch) reject('cancelled');
       this.db.set('sub', sub);
       this.last = 'verified';
-      return { id, refreshBefore: new Date(sub.expires).toISOString(), cursor: null, truncated: false };
+      return {
+        id,
+        refreshBefore: new Date(sub.expires).toISOString(),
+        cursor: null,
+        truncated: false,
+      };
     } catch (e) {
       this.last = 'verification_failed';
       if (e instanceof RpcError) throw e;
@@ -255,6 +262,17 @@ export class Events {
     if (!sub || now >= sub.expires) return;
     const event = this.db.nextDelivery(now);
     if (!event) return;
+    if (event.kind === 'preview') {
+      const watch = this.db.get(watchKey);
+      if (
+        watch &&
+        watch.pending.some(({ id }) => id === event.id) &&
+        (watch.sub !== sub.id || this.db.read(event.id, now).status !== 'pending')
+      ) {
+        this.db.delivery(event, 'permanent', now);
+        return;
+      }
+    }
     this.busy = true;
     const body = JSON.stringify({
       eventId: event.id,
@@ -269,7 +287,8 @@ export class Events {
       const r = await this.transport(sub.url, signedHeaders(sub, event.id, body, now), body);
       status = r.status;
       if (status >= 200 && status < 300) outcome = 'ok';
-      else if (status >= 300 && status < 500 && ![408, 425, 429].includes(status)) outcome = 'permanent';
+      else if (status >= 300 && status < 500 && ![408, 425, 429].includes(status))
+        outcome = 'permanent';
     } catch {
       /* No URL, response body or secret in logs. */
     } finally {

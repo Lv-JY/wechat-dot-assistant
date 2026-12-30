@@ -17,6 +17,36 @@ struct Snapshot {
   var out: Fields { values["out"] as? Fields ?? [:] }
   var notices: Fields { values["dotSync"] as? Fields ?? [:] }
   var activity: Fields { values["activity"] as? Fields ?? [:] }
+  var mail: Fields { values["mail"] as? Fields ?? [:] }
+  var checkingMail: Bool { mail["enabled"] as? Bool == true }
+  func mailTime(_ key: String) -> String {
+    let parser = ISO8601DateFormatter()
+    parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    guard let raw = mail[key] as? String, let time = parser.date(from: raw) else { return "暂无" }
+    let display = DateFormatter()
+    display.dateFormat = Calendar.current.isDateInToday(time) ? "HH:mm" : "MM/dd HH:mm"
+    return display.string(from: time)
+  }
+  var mailHint: String {
+    if !active { return "服务已停止，恢复后补查最近 7 天内的新邮件" }
+    switch mail["state"] as? String {
+    case "checking": return "只读检查中…"
+    case "starting": return "正在准备首次查信"
+    case "pairing_changed": return "本人配对已变更，查信暂停。请关闭后重新开启。"
+    case "local_only": return "请核对原 Dot 订阅，当前仅由本机提醒"
+    case "retrying":
+      let cause: String
+      switch mail["error"] as? String {
+      case "check_login", "check_config": cause = "请核对 Codex 的 QQ 邮箱只读授权"
+      case "codex_missing": cause = "请安装 Codex CLI"
+      case "mailbox_changed": cause = "收件箱发生变化"
+      case "codex_timeout": cause = "本轮查信超时"
+      default: cause = "查信未完成，请核对网络与邮箱授权"
+      }
+      return cause + " · " + mailTime("next") + " 重试"
+    default: return "上次成功 " + mailTime("lastSuccess") + " · 下次 " + mailTime("next")
+    }
+  }
   var watching: Bool { activity["enabled"] as? Bool == true }
   var fullSync: Bool { notices["mode"] as? String == "full" }
   var privateSync: Bool { fullSync || notices["mode"] as? String == "all" }
@@ -228,6 +258,7 @@ private struct Tile: View {
       guard data.active,
         (action == "scope" && ["counts-only", "all-filtered"].contains(value))
           || (action == "dot-sync" && ["all", "full"].contains(value))
+          || (action == "qqmail" && ["--enable", "--disable"].contains(value))
           || (action == "chat"
             && ["personal-on", "personal-off", "relay-on", "relay-off"].contains(value))
           || (action == "projects"
@@ -353,6 +384,7 @@ private struct Feature: Identifiable {
   let available: Bool
   var action: String { enabled ? "关闭" : "开启" }
   var value: String {
+    if id == "qqmail" { return enabled ? "--disable" : "--enable" }
     if id == "relay" { return enabled ? "relay-off" : "relay-on" }
     if id == "personal" { return enabled ? "personal-off" : "personal-on" }
     if id == "background" { return enabled ? "background-off" : "background-on" }
@@ -363,6 +395,11 @@ private struct Feature: Identifiable {
     return enabled ? "off" : "on"
   }
   var confirmation: String {
+    if id == "qqmail" {
+      return enabled
+        ? "停止定时检查并取消未处理的自动邮件提醒。已建立的待办和原 Dot 订阅保留。"
+        : "需先在 Codex 配好 QQ 邮箱只读授权。服务运行时每 15 分钟查收开启后的收件箱邮件，断线最多补查 7 天。未读仅看标题与摘要，已读可能在本机读取正文。只把模板化的事项和时间交给现有 Dot。5 分钟未决定由本机提醒本人微信。筛选可能误判或遗漏。"
+    }
     if id == "relay" {
       return enabled
         ? "恢复原来的私聊处理方式。尚未处理的新通道问答将停止转发。原订阅、同步设置和待办保留。"
@@ -415,6 +452,12 @@ struct FeatureSettings: View {
           : "需先开启本人私聊扩展和完整私聊同步。关闭可恢复原来的私聊处理方式。",
         enabled: d.relaying,
         available: chat && d.values["personalChat"] as? Bool == true && d.fullSync),
+      Feature(
+        id: "qqmail", icon: "envelope", title: "QQ 邮箱定时查信",
+        detail: d.checkingMail
+          ? d.mailHint + "。每 15 分钟只读检查，Dot 5 分钟未处理由本机补发。"
+          : "先在 Codex 授予 QQ 邮箱读信权限，配对 ClawBot 并连接 Dot 订阅。重要通知和待办只发本人。",
+        enabled: d.checkingMail, available: d.subscribed && d.canReply),
       Feature(
         id: "chat", icon: "bubble.left.and.bubble.right", title: "本人连续对话",
         detail: "新提问可附带近一天同话题的 8 轮微信问答。开启后将连续对话说明发给 Dot。",
@@ -584,6 +627,22 @@ struct ControlPanel: View {
               icon: "bubble.left.and.bubble.right", name: "微信 ClawBot", hint: d.botHint,
               good: d.canReply)
           }
+        }
+        if d.checkingMail {
+          HStack(alignment: .center, spacing: 12) {
+            Image(systemName: "envelope").font(.title2)
+              .foregroundStyle(d.mail["state"] as? String == "ready" ? green : amber)
+            VStack(alignment: .leading, spacing: 5) {
+              Text("QQ 邮箱 · 每 15 分钟").font(.system(size: 13, weight: .semibold))
+              Text(d.mailHint).font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 5) {
+              Text("等 Dot 决定 \(d.count(d.mail,"pending"))")
+              Text("本机补发 \(d.count(d.mail,"fallbacks"))")
+            }.font(.callout).foregroundStyle(.secondary)
+          }.padding(14).background(green.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
         }
         VStack(alignment: .leading, spacing: 11) {
           Text("采样与待办").font(.system(size: 13, weight: .semibold))
@@ -757,14 +816,24 @@ struct ControlPanel: View {
   @main
   struct PanelApp: App {
     @NSApplicationDelegateAdaptor(PanelDelegate.self) var delegate
+    @StateObject private var control = LocalControl()
     var body: some Scene {
       Window("微信待办助手", id: "main") {
-        ControlPanel()
+        ControlPanel(control: control).onAppear {
+          // Explicit, one-time restoration after an upgrade. A normal launch
+          // never starts monitoring or changes the user's privacy settings.
+          guard !delegate.checkedLaunch else { return }
+          delegate.checkedLaunch = true
+          if CommandLine.arguments.dropFirst().contains("--start-service") && !control.data.active {
+            control.run("start")
+          }
+        }
       }.windowStyle(.hiddenTitleBar).defaultSize(width: 600, height: 620).windowResizability(
         .contentMinSize)
     }
   }
   final class PanelDelegate: NSObject, NSApplicationDelegate {
+    var checkedLaunch = false
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
   }
 #endif

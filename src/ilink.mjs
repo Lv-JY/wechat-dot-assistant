@@ -1,4 +1,5 @@
 import { ownerCommand, localCommand } from './commands.mjs';
+import { canSendMail } from './mail.mjs';
 import { personalText } from './personal-text.mjs';
 import { relayKey } from './channel.mjs';
 import {
@@ -16,7 +17,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { category } from './privacy.mjs';
 
 const base = 'https://ilinkai.weixin.qq.com';
-const baseInfo = { channel_version: '3.0.0/wechat-dot-assistant', bot_agent: 'WeChatDot/1.1.0' };
+const baseInfo = { channel_version: '3.0.0/wechat-dot-assistant', bot_agent: 'WeChatDot/1.2.0' };
 function trustedBase(input) {
   const url = new URL(input || base);
   if (
@@ -398,7 +399,8 @@ export class Weixin {
   }
   async send(item) {
     const c = this.credential;
-    if (!c || !this.currentRelay(item)) return 'rejected';
+    if (!c || !this.currentRelay(item) || !canSendMail(this.db, item.mailGuard, c))
+      return 'rejected';
     if (item.personalProof) {
       if (!validPersonalReply(this.home, item.id, item.text, item.personalProof, c))
         return 'rejected';
@@ -455,7 +457,10 @@ export class Weixin {
     this.sending = true;
     try {
       const item = this.db.claim();
-      if (item && !this.currentRelay(item)) {
+      if (
+        item &&
+        (!this.currentRelay(item) || !canSendMail(this.db, item.mailGuard, this.credential))
+      ) {
         this.db.settle(item.id, 'cancelled');
         return;
       }

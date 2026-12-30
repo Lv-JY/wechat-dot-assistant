@@ -4,6 +4,7 @@
 打开面板，点“启动服务”。初次运行仅在本机计数。按需配对微信、连接 Dot、选择功能。
 点“权限引导”可以打开对应的系统设置。macOS 27.3 起请点“选取 App”，只添加需要的微信或 ChatGPT。
 只使用 ClawBot 私聊和 Dot 主动推送可以跳过窗口授权。更新后系统可能需要重新确认。
+QQ 邮箱定时查信默认关闭。先在 Codex CLI 完成只读授权，再到“功能设置”开启。
 普通会话预览需要 Mac 微信保持登录并显示会话列表。助手不读取微信数据库。
 此应用在本地签名，未经 Apple 公证。若系统拦截，请先核实来源或参考源码安装说明。
 升级时先停止服务并退出旧面板，再安装新版。原有本机数据单独存放。
@@ -13,11 +14,13 @@ Open the panel and choose 启动服务 (Start). The first run only counts local 
 Pair your own ClawBot, connect your private Dot and enable each feature as needed.
 Open 权限引导 (Permission guide) for optional window access. On macOS 27.3 or later choose specific apps.
 ClawBot chat and tool-based notifications work without window permissions.
+QQ Mail checks are optional. Install the Codex CLI and grant read-only access before enabling them.
 The interface is in Chinese. The English guide explains each control.
 The app has an ad hoc signature and is not notarized by Apple. If macOS blocks it,
 verify the source and follow the source build instructions in the guide.
 Before updating, stop the service and quit the old panel. Local data is stored separately.
 
 简体中文  https://github.com/Lv-JY/wechat-dot-assistant
+QQ 邮箱   https://github.com/Lv-JY/wechat-dot-assistant/blob/v1.2.0/docs/qqmail.md
 English  https://github.com/Lv-JY/wechat-dot-assistant/blob/main/README.en.md
 Node.js  Contents/Resources/Node/LICENSE
