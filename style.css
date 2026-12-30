@@ -2228,7 +2228,7 @@ dialog p {
     scroll-behavior: auto !important;
   }
 }
-.chat-title .dev-label {
+.chat-title .mail-label {
   color: var(--mint);
   font-weight: 480;
   font-size: 0.9em;

@@ -7,7 +7,7 @@
     <meta name="color-scheme" content="dark" />
     <meta
       name="description"
-      content="开源的 Mac 微信待办助手。通过自己的 ClawBot 记下待办、接收到时提醒。接入 ChatGPT Dot 后，可以从指定的微信会话预览里提取待办。"
+      content="在 Mac 上用 ChatGPT Dot 从微信会话预览和 QQ 邮箱中筛选待办，通过 ClawBot 提醒自己。体验互动演示，下载 Apple 芯片或 Intel 版微信待办助手。"
     />
     <meta property="og:title" content="微信待办助手 · 把微信消息变成到时提醒" />
     <meta
@@ -15,6 +15,8 @@
       content="在 Mac 上运行，提醒只发给配对的本人。支持 Apple 芯片和 Intel。"
     />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://lv-jy.github.io/wechat-dot-assistant/" />
+    <link rel="canonical" href="https://lv-jy.github.io/wechat-dot-assistant/" />
     <title>微信待办助手 · 微信里说过的事，到点提醒你</title>
     <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
     <link rel="preload" href="assets/tide.svg" as="image" fetchpriority="high" />
@@ -166,10 +168,10 @@
         <div class="intro wrap">
           <a
             class="release"
-            href="https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.1.0"
+            href="https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.0"
             target="_blank"
             rel="noopener noreferrer"
-            ><svg class="ico" aria-hidden="true"><use href="#i-tags" /></svg> v1.1.0 已发布</a
+            ><svg class="ico" aria-hidden="true"><use href="#i-tags" /></svg> v1.2.0 已发布</a
           >
           <h1>微信里说过的事，<br /><span>到点提醒你。</span></h1>
           <p>
@@ -448,14 +450,14 @@
               src="assets/panel.png"
               id="panel-img"
               width="1224"
-              height="1284"
+              height="1460"
               alt="微信待办助手主面板，展示模拟的服务连接与待办状态"
             />
             <span aria-hidden="true"
               ><svg class="ico" aria-hidden="true"><use href="#i-zoom" /></svg
             ></span>
           </button>
-          <figcaption>开发版界面 · 模拟数据</figcaption>
+          <figcaption>v1.2.0 界面 · 模拟数据</figcaption>
         </figure>
       </section>
       <section class="install cut" id="install">
@@ -471,7 +473,7 @@
                 <img loading="lazy" src="assets/logo.svg" alt="" width="64" height="64" />
                 <div>
                   <h3>微信待办助手</h3>
-                  <div>稳定版 v1.1.0 · 简体中文</div>
+                  <div>稳定版 v1.2.0 · 简体中文</div>
                 </div>
               </div>
               <div class="switch" role="tablist" id="platforms" aria-label="安装方式">
@@ -508,7 +510,7 @@
                 <p>打开苹果菜单中的「关于本机」。芯片一栏显示 Apple M 系列时，选择此版本。</p>
                 <a
                   class="btn solid"
-                  href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/wechat-dot-assistant-1.1.0-macos-arm64.zip"
+                  href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/wechat-dot-assistant-1.2.0-macos-arm64.zip"
                   data-package="arm64"
                   ><svg class="ico" aria-hidden="true"><use href="#apple" /></svg>下载 Apple 芯片版
                   <span>ZIP</span></a
@@ -516,7 +518,7 @@
                 <p class="small">
                   核对
                   <a
-                    href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/SHA256SUMS"
+                    href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/SHA256SUMS"
                     target="_blank"
                     rel="noopener noreferrer"
                     >SHA-256</a
@@ -528,7 +530,7 @@
                 <p>打开苹果菜单中的「关于本机」。处理器一栏显示 Intel时，选择此版本。</p>
                 <a
                   class="btn solid"
-                  href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/wechat-dot-assistant-1.1.0-macos-x64.zip"
+                  href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/wechat-dot-assistant-1.2.0-macos-x64.zip"
                   data-package="x64"
                   ><svg class="ico" aria-hidden="true"><use href="#apple" /></svg>下载 Intel 版
                   <span>ZIP</span></a
@@ -536,7 +538,7 @@
                 <p class="small">
                   核对
                   <a
-                    href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.1.0/SHA256SUMS"
+                    href="https://github.com/Lv-JY/wechat-dot-assistant/releases/download/v1.2.0/SHA256SUMS"
                     target="_blank"
                     rel="noopener noreferrer"
                     >SHA-256</a
@@ -583,7 +585,7 @@
                 ><span>复制 Mac 安装页地址</span></button
               ><a
                 class="release-assets textlink"
-                href="https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.1.0"
+                href="https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.0"
                 target="_blank"
                 rel="noopener noreferrer"
                 >查看全部安装包</a
@@ -702,11 +704,18 @@
           </details>
           <details>
             <summary>
-              为什么找不到 QQ 邮箱？<svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg>
+              怎样开启 QQ 邮箱提醒？<svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg>
             </summary>
             <p>
-              定时查信正在开发验证，GitHub 的 v1.1.0 安装包尚未包含。开发版需要另行授权 Codex
-              只读访问 QQ 邮箱。开启后每 15 分钟检查新邮件，只把固定类别的事项和时间交给 Dot。
+              v1.2.0 起支持，默认关闭。配对 ClawBot、连接 Dot 后，按
+              <a
+                href="https://github.com/Lv-JY/wechat-dot-assistant/blob/v1.2.0/docs/qqmail.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                >QQ 邮箱配置指南</a
+              >
+              在 Codex CLI 中授权只读访问。在「功能设置」开启「QQ 邮箱定时查信」，Mac
+              每 15 分钟检查一次新邮件。未读邮件只看标题和摘要。筛选可能遗漏，请保留重要事项的原始提醒。
             </p>
           </details>
           <details>
@@ -783,7 +792,7 @@
     <div id="toast" role="status" aria-live="polite"></div>
     <noscript
       >请启用 JavaScript 体验互动演示。也可直接前往
-      <a href="https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.1.0"
+      <a href="https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.0"
         >GitHub 下载两种 Mac 安装包</a
       >。</noscript
     >

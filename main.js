@@ -69,9 +69,9 @@ const scenarios = [
   },
   {
     title: '重要邮件，也能在微信里提醒',
-    text: '开发预览，v1.1.0 尚未包含。开启后每 15 分钟只读查信，筛选后的事项和时间先交 Dot。5 分钟未有决定，由本机补发一次。',
+    text: '开启后每 15 分钟只读查信。Mac 把筛出的事项类别和时间交给 Dot。入队 5 分钟仍无决定，本机就补发一条提醒。',
     app: '邮件',
-    group: '收件箱 <small class="dev-label">开发预览</small>',
+    group: '收件箱 <small class="mail-label">只读</small>',
     time: '14:05',
     mode: 'mail',
     mac: [
