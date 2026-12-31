@@ -58,6 +58,28 @@ For manual installation, download the [Apple silicon ZIP](https://github.com/Lv-
 
 ## Connect your account
 
+### Try a one-minute reminder
+
+Local commands work without Dot or permission to read windows. Keep your Mac awake and online throughout the test.
+
+1. Open 拾事 and select 启动服务 (Start service), then 配对微信 (Pair WeChat). Scan the QR code with your own WeChat account to pair ClawBot. Cancel if WeChat warns that this would replace an existing pairing.
+2. Send `/ping` in your private chat with ClawBot. Once it confirms the connection, send this command as a separate message.
+
+   ```text
+   /remind 1 整理读书会资料
+   ```
+
+3. 已记录 means the task was saved. A minute later, check your phone for 到时提醒, the reminder itself.
+4. Make sure no real task has the same title, then send this command to complete the test task.
+
+   ```text
+   /done 整理读书会资料
+   ```
+
+### Optional setup
+
+You can stop here if you only want manual reminders. To extract tasks from group chats automatically, follow the steps below. Skip the pairing step if you already paired WeChat.
+
 **ClawBot chat and tool-based Dot notifications work without window access.** For preview access, open 权限引导 (Permission guide) in the panel. On [macOS 27.3 or later](https://support.apple.com/149699), open System Settings → Privacy & Security → System & App Protection Override, then use + → Recent Requests → 拾事 → Choose Apps. Select WeChat for conversation previews. Add ChatGPT only for the optional Dot window fallback or Codex sidebar checks. Keep system protection enabled. [See the guide screenshot](docs/media/permissions.png).
 
 1. **Test the local reader.** Sign in to WeChat for Mac and show the chat list. Launch 拾事 and select 启动服务 (Start service). Use 权限引导 → 打开系统设置 to review access. Earlier systems may show a single Accessibility control for the launching app. If you are uncomfortable with that scope, skip it. The first sample establishes a baseline. Send `WXD-TEST-A` from your phone to your own File Transfer chat and check whether 测试标记 (test markers) increases.
