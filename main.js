@@ -186,7 +186,6 @@ function pause() {
   playing = false;
   playback.classList.remove('playing');
   playback.setAttribute('aria-label', '播放场景演示');
-  $('watch').innerHTML = icons('play') + '播放演示';
 }
 const duration = 6700;
 function cycle(t) {
@@ -208,29 +207,20 @@ function cycle(t) {
   }
   raf = requestAnimationFrame(cycle);
 }
-function play(restart = false) {
+function play() {
   if (playing) {
     pause();
     return;
   }
-  if (restart || (index === scenarios.length - 1 && !progress)) selectScene(0);
+  if (index === scenarios.length - 1 && !progress) selectScene(0);
   playback.setAttribute('aria-label', '暂停场景演示');
   playback.classList.add('playing');
-  $('watch').innerHTML = icons('pause') + '暂停演示';
   playing = true;
   t0 = performance.now() - duration * progress;
   raf = requestAnimationFrame(cycle);
 }
 selectScene(0);
-playback.addEventListener('click', () => play());
-$('watch').addEventListener('click', () => {
-  const starting = !playing;
-  play(starting);
-  if (starting) {
-    $('demo').scrollIntoView({ behavior: reduced.matches ? 'instant' : 'smooth', block: 'start' });
-    playback.focus({ preventScroll: true });
-  }
-});
+playback.addEventListener('click', play);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
 });
@@ -240,6 +230,51 @@ if ('IntersectionObserver' in window) {
   });
   observer.observe($('demo'));
 }
+
+// Keep the static poster (including on #video deep links) until a visitor asks to play.
+const cover = $('film-cover');
+const frame = $('film-frame');
+const closeFilm = $('film-close');
+function playFilm(seconds = 0) {
+  pause();
+  const url = new URL('https://player.bilibili.com/player.html');
+  url.search = new URLSearchParams({
+    bvid: new URL(cover.href).pathname.split('/')[2],
+    autoplay: 1,
+    muted: 0,
+    danmaku: 0,
+    t: seconds,
+  });
+  const player = document.createElement('iframe');
+  player.title = '拾事 Shishi · B 站宣传片';
+  player.allow = 'autoplay; fullscreen; picture-in-picture';
+  player.allowFullscreen = true;
+  player.referrerPolicy = 'strict-origin-when-cross-origin';
+  player.src = url.href;
+  cover.hidden = $('film-note').hidden = true;
+  closeFilm.hidden = false;
+  frame.replaceChildren(cover, player);
+  frame.scrollIntoView({ behavior: reduced.matches ? 'instant' : 'smooth', block: 'center' });
+  player.focus({ preventScroll: true });
+}
+for (const link of [$('watch'), cover]) {
+  link.addEventListener('click', (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    playFilm();
+  });
+}
+for (const button of all('#chapters button')) {
+  button.addEventListener('click', () => playFilm(button.dataset.start));
+}
+$('chapters').hidden = false;
+closeFilm.addEventListener('click', () => {
+  frame.replaceChildren(cover);
+  cover.hidden = $('film-note').hidden = false;
+  closeFilm.hidden = true;
+  cover.focus({ preventScroll: true });
+});
+
 setupTabs('platforms', (i) => {
   all('.package').forEach((p, n) => (p.hidden = i !== n));
 });
