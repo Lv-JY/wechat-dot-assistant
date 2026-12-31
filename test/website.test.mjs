@@ -7,6 +7,7 @@ import { Script } from 'node:vm';
 import { exportWebsite } from '../scripts/website.mjs';
 
 const homepage = 'https://lv-jy.github.io/wechat-dot-assistant/';
+const video = 'https://www.bilibili.com/video/BV1Lh2yzXEYP/';
 
 function build(t) {
   const temp = mkdtempSync(join(tmpdir(), 'wx-web-test-'));
@@ -26,6 +27,7 @@ test('site export has only explicit public files and no external scripts or loca
     'permissions.png',
     'settings.png',
     'share.jpg',
+    'shishi-video.jpg',
     'tide.svg',
   ]);
   assert.doesNotThrow(() => new Script(js));
@@ -42,12 +44,34 @@ test('site export has only explicit public files and no external scripts or loca
   assert.equal(ids.length, new Set(ids).size);
   for (const [, link] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
     if (link.startsWith('#')) assert.ok(ids.includes(link.slice(1)), link);
-    else if (link.startsWith('https:') && link !== homepage)
+    else if (link === homepage || link === video) continue;
+    else if (link.startsWith('https:'))
       assert.ok(link.startsWith('https://github.com/Lv-JY/wechat-dot-assistant'), link);
-    else if (link === homepage) continue;
     else assert.ok(existsSync(join(dir, link)), link);
   }
   assert.ok(css.includes('prefers-reduced-motion'));
+});
+
+test('the poster and both READMEs link to the same video without preloading a player', (t) => {
+  const { dir, html, js } = build(t);
+  const poster = readFileSync(join(dir, 'assets/shishi-video.jpg'));
+  assert.equal(poster.readUInt16BE(0), 0xffd8);
+  assert.equal(poster.readUInt16BE(poster.length - 2), 0xffd9);
+  assert.ok(poster.length < 500000);
+  assert.match(html, /<section[^>]*id="video"/);
+  assert.ok(html.includes('href="#video"'));
+  assert.ok(html.includes('src="assets/shishi-video.jpg"'));
+  assert.equal(html.split('href="' + video + '"').length - 1, 2);
+  assert.doesNotMatch(html, /<iframe\b|\bsrc="https?:|player\.bilibili\.com/i);
+  assert.ok(js.includes('https://player.bilibili.com/player.html'));
+  const chapters = [...html.matchAll(/data-start="(\d+)">\s*<span>(\d+):(\d+)<\/span>/g)];
+  assert.deepEqual(chapters.map(([, time]) => Number(time)), [11, 99, 134, 167]);
+  for (const [, time, min, sec] of chapters) assert.equal(Number(time), min * 60 + Number(sec));
+  for (const file of ['README.md', 'README.en.md']) {
+    const guide = readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+    assert.ok(guide.includes('](docs/media/shishi-video.jpg)](' + video + ')'), file);
+    assert.ok(guide.includes('](' + homepage + '#video)'), file);
+  }
 });
 
 test('the Shishi link preview, demo and download section use the public name', (t) => {

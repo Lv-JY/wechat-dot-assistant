@@ -1126,8 +1126,110 @@ h1 span {
   padding-block: var(--space);
   border-top: 1px solid var(--line);
 }
-.privacy {
+.film {
   margin-top: var(--space);
+  display: grid;
+  grid-template-columns: minmax(0, 1.86fr) minmax(280px, 1fr);
+  column-gap: clamp(32px, 5vw, 76px);
+  row-gap: 26px;
+  align-items: center;
+}
+.film-heading {
+  grid-column: 2;
+  align-self: end;
+}
+.film-screen {
+  grid-column: 1;
+  grid-row: 1 / 3;
+}
+.film-frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 18px;
+  background: #111513;
+  box-shadow: 0 14px 80px -32px #2aba854a;
+}
+.film-frame iframe,
+#film-cover,
+#film-cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: inherit;
+}
+#film-cover img {
+  object-fit: cover;
+}
+#film-cover span {
+  position: absolute;
+  right: 4%;
+  bottom: 6%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0.7em 1.15em;
+  border: 1px solid #ffffff54;
+  border-radius: 99px;
+  background: #060f0cde;
+  color: white;
+  font-size: clamp(0.85rem, 1.25vw, 1rem);
+  font-weight: 600;
+  box-shadow: 0 4px 18px #001c1370;
+  transition: background 0.2s, color 0.2s;
+}
+#film-cover:is(:hover, :focus-visible) span {
+  background: var(--mint);
+  color: #062414;
+}
+.film-screen figcaption {
+  margin-top: 14px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--sub);
+  font-size: 0.875rem;
+}
+.film-screen figcaption a,
+.chapters span {
+  color: var(--mint);
+}
+.film-screen figcaption :is(button, a):hover {
+  color: white;
+}
+#film-close .ico {
+  margin-right: 4px;
+}
+.chapters {
+  align-self: start;
+}
+.chapters button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-block: 14px;
+  text-align: left;
+  font-size: 0.975rem;
+  color: #d6dcd9;
+  border-top: 1px solid var(--line);
+}
+.chapters span {
+  font: 0.9rem ui-monospace, monospace;
+}
+.chapters button::after {
+  content: '';
+  margin-left: auto;
+  border-left: 8px solid currentColor;
+  border-block: 5px solid transparent;
+  opacity: 0.55;
+}
+.chapters button:is(:hover, :focus-visible) {
+  color: var(--mint);
+}
+.privacy {
   display: grid;
   grid-template-columns: 43fr 50fr;
   align-items: center;
@@ -1616,6 +1718,21 @@ dialog p {
   }
 }
 @media (max-width: 880px) {
+  .film {
+    grid-template-columns: 1fr;
+    max-width: 680px;
+  }
+  .film-heading,
+  .film-screen {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .film-heading br {
+    display: none;
+  }
+  .film-screen figcaption {
+    font-size: 0.813rem;
+  }
   :root {
     --nav: 66px;
   }
@@ -2123,8 +2240,18 @@ dialog p {
   .cut {
     padding-block: 61px;
   }
-  .privacy {
+  .film {
     margin-top: 60px;
+  }
+  .film-heading br {
+    display: initial;
+  }
+  .film-frame {
+    border-radius: 12px;
+  }
+  .chapters button {
+    gap: 10px;
+    font-size: 0.925rem;
   }
   .download {
     padding: 21px;

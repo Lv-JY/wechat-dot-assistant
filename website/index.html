@@ -146,7 +146,7 @@
           ><img src="assets/logo.svg" width="35" height="35" alt="" /><span>拾事 <b lang="en">Shishi</b></span></a
         >
         <nav id="nav" aria-label="页面导航">
-          <a href="#demo">功能演示</a><a href="#privacy">隐私与权限</a
+          <a href="#demo">互动演示</a><a href="#video">宣传片</a><a href="#privacy">隐私与权限</a
           ><a href="#install">安装指南</a><a href="#faq">常见问题</a>
         </nav>
         <div class="tools">
@@ -192,9 +192,9 @@
               <svg class="ico" aria-hidden="true"><use href="#i-copy" /></svg
               ><span>复制 Mac 安装页</span>
             </button>
-            <button class="btn ghost" type="button" id="watch">
-              <svg class="ico" aria-hidden="true"><use href="#i-play" /></svg>播放演示
-            </button>
+            <a class="btn ghost" href="#video" id="watch">
+              <svg class="ico" aria-hidden="true"><use href="#i-play" /></svg>观看宣传片
+            </a>
           </div>
           <div class="sys">macOS 13.5 及以上<i></i>Apple 芯片和 Intel<i></i>MIT 开源</div>
         </div>
@@ -404,6 +404,58 @@
               ><button data-movie type="button">查看完整动图</button>
             </div>
           </div>
+        </div>
+      </section>
+      <section class="wrap film cut" id="video" aria-labelledby="film-title">
+        <div class="film-heading">
+          <div class="eyebrow">B 站宣传片 · 03:21</div>
+          <h2 id="film-title">一句群聊消息，<br />怎么变成提醒？</h2>
+        </div>
+        <figure class="film-screen">
+          <div class="film-frame" id="film-frame">
+            <a
+              id="film-cover"
+              href="https://www.bilibili.com/video/BV1Lh2yzXEYP/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="播放拾事宣传片，时长 3 分 21 秒"
+            >
+              <img
+                src="../docs/media/shishi-video.jpg"
+                alt=""
+                width="1672"
+                height="941"
+                loading="lazy"
+              />
+              <span><svg class="ico" aria-hidden="true"><use href="#i-play" /></svg>播放全片</span>
+            </a>
+          </div>
+          <figcaption>
+            <span id="film-note">点击播放后加载 B 站播放器</span>
+            <button id="film-close" type="button" hidden>
+              <svg class="ico" aria-hidden="true"><use href="#i-close" /></svg>关闭播放器
+            </button>
+            <a
+              href="https://www.bilibili.com/video/BV1Lh2yzXEYP/"
+              target="_blank"
+              rel="noopener noreferrer"
+              >在 B 站观看原片 <span aria-hidden="true">↗</span></a
+            >
+          </figcaption>
+        </figure>
+        <div class="chapters" id="chapters" role="group" aria-label="从指定章节播放" hidden>
+          <button type="button" data-start="11">
+            <span>00:11</span>给自己设个一分钟提醒
+          </button>
+          <button type="button" data-start="99">
+            <span>01:39</span>让 Dot 从群聊预览里找待办
+          </button>
+          <button type="button" data-start="134">
+            <span>02:14</span>哪些消息可能漏掉？
+          </button>
+          <button type="button" data-start="167">
+            <span>02:47</span>选择适合自己 Mac 的版本
+          </button>
         </div>
       </section>
       <section class="wrap privacy cut" id="privacy">

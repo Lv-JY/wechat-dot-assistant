@@ -1,5 +1,10 @@
 # 更新日志 · Changelog
 
+## 官网与文档 · Website and docs · 2026-12-31
+
+- [官网](https://lv-jy.github.io/wechat-dot-assistant/#video)支持按章节播放[拾事宣传片](https://www.bilibili.com/video/BV1Lh2yzXEYP/)。中英文 README 新增视频封面和播放入口，保留原有动图。
+- Watch the Shishi video by chapter on the website or open it on Bilibili from either README. The website loads the player only when you choose to play.
+
 ## 1.2.1 · 2026-12-30
 
 [拾事 Shishi 下载](https://github.com/Lv-JY/wechat-dot-assistant/releases/tag/v1.2.1) · [项目官网](https://lv-jy.github.io/wechat-dot-assistant/) · [Release notes](docs/releases/v1.2.1.md)

@@ -11,9 +11,18 @@
 
 你也可以在微信里继续追问 Dot，或开启 QQ 邮箱只读筛选。提醒只发给你本人，不会发到好友或群聊。
 
+**[▶ 在 B 站看拾事宣传片（03:21）](https://www.bilibili.com/video/BV1Lh2yzXEYP/)** · [在官网按章节观看](https://lv-jy.github.io/wechat-dot-assistant/#video)
+
+[![点击在 B 站观看拾事宣传片，看看一句微信群聊消息怎么变成私聊提醒](docs/media/shishi-video.jpg)](https://www.bilibili.com/video/BV1Lh2yzXEYP/)
+
+<details>
+<summary>展开动图，看看拾事怎样提醒你发海报</summary>
+
 ![模拟周末读书会的四步演示，依次展示待办提取、连续追问、私聊同步和完成提醒](docs/media/demo-zh.gif)
 
 *演示使用虚构对话，时间已快进。示例中海报要在 16:00 前发出，15:30 会收到提醒。*
+
+</details>
 
 [在官网体验四个互动演示](https://lv-jy.github.io/wechat-dot-assistant/#demo)，或按[网页维护说明](website/README.md)在本机打开。演示使用模拟数据，无需登录或连接微信。
 

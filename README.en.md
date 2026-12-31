@@ -11,9 +11,18 @@ A friend asks for a poster by 4 pm. Shishi reads the new preview in a WeChat con
 
 Ask Dot follow-up questions in WeChat or enable read-only QQ Mail checks. Only your paired account receives reminders. Shishi cannot post to friends or groups.
 
+**[▶ Watch Shishi on Bilibili (03:21, Mandarin)](https://www.bilibili.com/video/BV1Lh2yzXEYP/)** · [Watch by chapter on the website](https://lv-jy.github.io/wechat-dot-assistant/#video)
+
+[![Watch Shishi turn a WeChat group message into a private reminder on Bilibili](docs/media/shishi-video.jpg)](https://www.bilibili.com/video/BV1Lh2yzXEYP/)
+
+<details>
+<summary>See the same workflow in English (animated GIF)</summary>
+
 ![A simulated book club chat shows task extraction, a follow-up, a synced Dot reply and a completed reminder](docs/media/demo-en.gif)
 
 *The demo uses fictional messages and compresses time. A poster due at 16:00 gets a reminder at 15:30.*
+
+</details>
 
 Try [four interactive demos](https://lv-jy.github.io/wechat-dot-assistant/#demo) in Chinese with fictional messages, or follow the [website guide](website/README.md) to run them locally. No sign-in or WeChat connection is required for the demos.
 
